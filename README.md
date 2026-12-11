@@ -6,6 +6,10 @@ Dieses Repo enthält nur die fertigen Dateien, die TTS per URL lädt. Erzeugt we
 
 > Das Spiel ist in Entwicklung, die Grafiken sind KI-generierte Entwürfe.
 
+## Spielstand laden
+
+`tisch/sector_el_diablo.json` ist der fertige Tisch (vorläufig, Schiff wie im Testaufbau vom 07.12.). Datei in den TTS-Ordner `Saves` legen (Mac: `~/Library/Tabletop Simulator/Saves/`, Windows: `Dokumente/My Games/Tabletop Simulator/Saves/`), dann in TTS unter *Spiele → Spielstände* laden.
+
 ## URLs für TTS
 
 ```
@@ -25,6 +29,7 @@ Wer einem Spiel beitritt, lädt die Bilder automatisch. Nur der Gastgeber brauch
 | `marker/` | Runde Marker (Rassen, Portal, Mine, Nanobot, Hülle, Biomorph, Energie, Batterie, +WS, +FNP, 2 Stiefel, X-Marker, Maschinenraum), dazu `symbole/` | PNG mit Transparenz, 256 px |
 | `boards/` | Spieler-Boards: Android, Etherpriest, Gunslinger, Mad Boy, Mechanic, Scientist | JPG, 3000 px |
 | `regeln/` | Regelblätter: Gegner-Übersicht, Räume-Übersicht | JPG, 3000 px |
+| `tisch/` | Spielstand `sector_el_diablo.json`, Weltraum-Plan (16 × 10 Felder), Zähler, Tischplatte | JSON, JPG, PNG |
 
 ## Kartenbögen
 
