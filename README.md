@@ -1,16 +1,42 @@
-# Sector El Diablo – Tabletop Simulator Assets
+# Sector El Diablo – Tabletop-Simulator-Assets
 
-Bilder für den Nachbau des Brettspiels **Sector El Diablo** (Sebastian Korzer) im Tabletop Simulator.
-Dieses Repo enthält nur die fertigen Dateien, die TTS per URL lädt. Erzeugt werden sie per Skript aus den Vorlagen im (privaten) Projekt-Repo – bitte hier nichts von Hand ändern.
+Bilder für den Nachbau des kooperativen Sci-Fi-Brettspiels **Sector El Diablo** von Sebastian Korzer im [Tabletop Simulator](https://store.steampowered.com/app/286160/Tabletop_Simulator/).
 
-| Ordner | Inhalt |
-|---|---|
-| `kacheln/` | Spielfeld-Kacheln (Gänge, Räume, Weltraum, Bio-Gänge), je Fassung ein Ordner |
-| `karten/` | Kartenbögen (max. 10 × 7, letzte Zelle frei) und Rückseiten je Stapel |
-| `marker/` | Runde Marker als PNG mit Transparenz |
-| `boards/` | Spieler-Boards der 6 Charaktere |
-| `regeln/` | Regelblätter (Gegner-Übersicht, Räume) |
+Dieses Repo enthält nur die fertigen Dateien, die TTS per URL lädt. Erzeugt werden sie per Skript aus den Vorlagen im privaten Projekt-Repo. Bitte hier nichts von Hand ändern, sondern dort neu bauen und den Stand hierher pushen.
 
-URL-Muster für TTS: `https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/<pfad>`
+> Das Spiel ist in Entwicklung, die Grafiken sind KI-generierte Entwürfe.
 
-Stand: Assets sind KI-generierte Entwürfe, das Spiel ist in Entwicklung.
+## URLs für TTS
+
+```
+https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/<pfad>
+```
+
+Beispiel: `https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/karten/waffen/waffen_bogen_1.jpg`
+
+Wer einem Spiel beitritt, lädt die Bilder automatisch. Nur der Gastgeber braucht den Spielstand.
+
+## Inhalt
+
+| Ordner | Inhalt | Format |
+|---|---|---|
+| `kacheln/<fassung>/` | Spielfeld-Kacheln 5 × 5 cm: Gänge (4 Fassungen), Räume (3 Fassungen), Weltraum (8 Blätter à 4 × 5), bio-verseuchte Gänge | JPG, max. 1024 px |
+| `karten/<stapel>/` | Kartenbögen `*_bogen_N.jpg` und Rückseite `*_rueckseite.jpg` je Stapel | JPG, max. 10 × 7 Karten, ≤ 4096 px |
+| `marker/` | Runde Marker (Rassen, Portal, Mine, Nanobot, Hülle, Biomorph, Energie, Batterie, +WS, +FNP, 2 Stiefel, X-Marker, Maschinenraum), dazu `symbole/` | PNG mit Transparenz, 256 px |
+| `boards/` | Spieler-Boards: Android, Etherpriest, Gunslinger, Mad Boy, Mechanic, Scientist | JPG, 3000 px |
+| `regeln/` | Regelblätter: Gegner-Übersicht, Räume-Übersicht | JPG, 3000 px |
+
+## Kartenbögen
+
+In TTS: *Objects → Components → Custom → Deck*, Bogen als *Face*, Rückseite als *Back*, dazu Spalten (*Width*) und Zeilen (*Height*) wie unten. Die letzte Zelle eines Bogens bleibt frei. Die Rückseiten sind vorerst Platzhalter.
+
+| Bogen | Spalten | Zeilen | Karten |
+|---|---|---|---|
+| `karten/waffen/waffen_bogen_1.jpg` | 10 | 7 | 68 |
+| `karten/ausruestung/ausruestung_bogen_1.jpg` | 10 | 5 | 40 |
+| `karten/ausruestung/ausruestung_bogen_2.jpg` | 10 | 5 | 40 |
+| `karten/aktionen/aktionen_bogen_1.jpg` | 10 | 4 | 30 |
+| `karten/gegner/gegner_bogen_1.jpg` | 10 | 5 | 40 |
+| `karten/gegner/gegner_bogen_2.jpg` | 10 | 5 | 40 |
+| `karten/patrouille/patrouille_bogen_1.jpg` | 1 | 1 | 1 |
+| `karten/alien_schiffe/alien_schiffe_bogen_1.jpg` | 10 | 3 | 20 |
