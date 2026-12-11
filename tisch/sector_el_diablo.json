@@ -43347,17 +43347,17 @@
       "rotX": 0.0,
       "rotY": 180,
       "rotZ": 0.0,
-      "scaleX": 0.04,
-      "scaleY": 0.04,
-      "scaleZ": 0.04
+      "scaleX": 0.027999999999999997,
+      "scaleY": 0.027999999999999997,
+      "scaleZ": 0.027999999999999997
      },
      "Nickname": "Luke (Iris)",
      "Description": "Schleuse (geschlossen) – Vakuum-Bereich abgrenzen",
      "GMNotes": "",
      "ColorDiffuse": {
-      "r": 0.55,
-      "g": 0.56,
-      "b": 0.58
+      "r": 0.42,
+      "g": 0.43,
+      "b": 0.45
      },
      "Locked": false,
      "Grid": false,
@@ -43375,14 +43375,14 @@
      "LuaScriptState": "",
      "XmlUI": "",
      "CustomMesh": {
-      "MeshURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/tisch/luken/iris.obj?v=aac8c59d",
+      "MeshURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/tisch/luken/iris.obj?v=26126cc0",
       "DiffuseURL": "",
       "NormalURL": "",
       "ColliderURL": "",
       "Convex": true,
-      "MaterialIndex": 0,
+      "MaterialIndex": 3,
       "TypeIndex": 1,
-      "CastShadows": true
+      "CastShadows": false
      }
     }
    ]
