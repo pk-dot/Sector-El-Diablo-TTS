@@ -16,8 +16,8 @@
  "Sky": "Sky_Museum",
  "Note": "Regeln: Menü „Notizbuch“ (vorläufig, aus regeln.md)",
  "Rules": "",
- "XmlUI": "<Button id=\"bau\" onClick=\"bauModus\" rectAlignment=\"UpperRight\" offsetXY=\"-20 -70\"\n  width=\"260\" height=\"40\" fontSize=\"17\" fontStyle=\"Bold\" color=\"#1E2430\" textColor=\"#FFD24A\">Schiff gesperrt</Button>\n<Button id=\"zuege\" onClick=\"alleUmschalten\" rectAlignment=\"UpperRight\" offsetXY=\"-20 -116\"\n  width=\"260\" height=\"40\" fontSize=\"17\" fontStyle=\"Bold\" color=\"#1E2430\" textColor=\"#9FE0FF\">Alien-Züge zeigen</Button>\n<Text id=\"version\" rectAlignment=\"LowerRight\" offsetXY=\"-90 12\" width=\"360\" height=\"24\" fontSize=\"14\"\n  color=\"#9FB4CC\" alignment=\"LowerRight\">Sector El Diablo · Stand 12.12.2026 12:22</Text>\n<!-- Alien besiegt: Wer bekommt die XP? Sichtbar nur für den Spieler, der geklickt hat (Global-Lua xpFragen) -->\n<Panel id=\"xpWahl\" active=\"false\" width=\"460\" height=\"150\" color=\"#141A24F2\" outline=\"#FFD24A\" outlineSize=\"2 2\"\n  rectAlignment=\"MiddleCenter\" allowDragging=\"true\" returnToOriginalPositionWhenReleased=\"false\">\n  <Text id=\"xpText\" rectAlignment=\"UpperCenter\" offsetXY=\"0 -14\" width=\"440\" height=\"50\" fontSize=\"20\"\n    fontStyle=\"Bold\" color=\"#FFFFFF\" alignment=\"MiddleCenter\">Wer bekommt die XP?</Text>\n  <HorizontalLayout rectAlignment=\"LowerCenter\" offsetXY=\"0 16\" width=\"440\" height=\"56\" spacing=\"8\">\n    <Button onClick=\"xpGewaehlt(Red)\" color=\"#DB1A18\" textColor=\"#FFFFFF\" fontSize=\"18\" fontStyle=\"Bold\">Rot</Button>\n    <Button onClick=\"xpGewaehlt(Yellow)\" color=\"#E6E62B\" textColor=\"#202020\" fontSize=\"18\" fontStyle=\"Bold\">Gelb</Button>\n    <Button onClick=\"xpGewaehlt(Green)\" color=\"#31B32B\" textColor=\"#FFFFFF\" fontSize=\"18\" fontStyle=\"Bold\">Grün</Button>\n    <Button onClick=\"xpGewaehlt(Blue)\" color=\"#1F87FF\" textColor=\"#FFFFFF\" fontSize=\"18\" fontStyle=\"Bold\">Blau</Button>\n    <Button onClick=\"xpAbbrechen\" color=\"#3A4250\" textColor=\"#DDDDDD\" fontSize=\"15\">Abbrechen</Button>\n  </HorizontalLayout>\n</Panel>\n",
- "LuaScript": "-- Sector El Diablo – Global\ngesperrt = true\nVERSION = \"Sector El Diablo · Stand 12.12.2026 12:22\"\nHALB_FELD = 0.8  -- halbe Feldbreite in TTS-Einheiten\nFELD = 1.6  -- Feldbreite in TTS-Einheiten\n\nfunction onLoad(state)\n  if state and state ~= \"\" then\n    local d = JSON.decode(state)\n    if d and d.gesperrt ~= nil then gesperrt = d.gesperrt end\n    if d and d.buchungen then buchungen = d.buchungen end\n  end\n  anzeigen()\nend\n\nfunction onSave() return JSON.encode({gesperrt = gesperrt, buchungen = buchungen}) end\n\n-- XP-Buchungen besiegter Aliens (Schlüssel: GUID des Markers im Zustand 0 LP). Verlässt der Marker\n-- den Zustand 0 wieder (Rechtsklick, Zahl tippen), wird genau diese Buchung am Zähler zurückgenommen.\nbuchungen = {}\n\nfunction buchen(p)\n  buchungen[p.guid] = {farbe = p.farbe, xp = p.xp, df = p.df, extra = p.extra, name = p.name}\nend\n\n-- Farbwahl-Fenster: der Alien-Marker ruft xpFragen auf, die Knöpfe rufen xpGewaehlt bzw. xpAbbrechen\nxpOffen = nil   -- GUID des Markers, für den gerade gefragt wird\n\nfunction xpFragen(p)\n  xpOffen = p.guid\n  UI.setValue(\"xpText\", p.text)\n  UI.setAttribute(\"xpWahl\", \"visibility\", p.farbe)\n  UI.setAttribute(\"xpWahl\", \"active\", \"true\")\nend\n\nfunction xpSchliessen()\n  xpOffen = nil\n  UI.setAttribute(\"xpWahl\", \"active\", \"false\")\nend\n\nfunction xpGewaehlt(spieler, farbe)\n  local m = xpOffen and getObjectFromGUID(xpOffen)\n  xpSchliessen()\n  if m then m.call(\"besiegtVon\", {farbe = farbe}) end\nend\n\nfunction xpAbbrechen() xpSchliessen() end\n\nfunction zurueckbuchen(p)\n  local b = buchungen[p.guid]\n  if not b then return end\n  buchungen[p.guid] = nil\n  local z = getObjectsWithTag(\"Zaehler_\" .. b.farbe)[1]\n  if not z then return end\n  local r = z.call(\"xpAbziehen\", b)\n  broadcastToAll((b.name or \"Alien\") .. \" nicht besiegt: −\" .. b.xp .. \" XP zurückgebucht → Flammen \" .. r.flammen ..\n    \", XP \" .. r.xp .. \", Spawn \" .. r.spawn, stringColorToRGB(b.farbe) or {1, 1, 1})\nend\n\nfunction anzeigen()\n  if gesperrt then\n    UI.setAttribute(\"bau\", \"text\", \"Schiff gesperrt\")\n    UI.setAttribute(\"bau\", \"color\", \"#1E2430\")\n  else\n    UI.setAttribute(\"bau\", \"text\", \"Bau-Modus (Kacheln frei)\")\n    UI.setAttribute(\"bau\", \"color\", \"#7A3A12\")\n  end\nend\n\n-- Marker und Aliens (Tag „Marker“) beim Ablegen flach und zum ablegenden Spieler ausrichten.\n-- Spieler ohne Platz (z. B. Weiß) bekommen die Ausrichtung von Rot.\nfunction onObjectDrop(farbe, obj)\n  if alleAn and (obj.hasTag(\"Alien\") or obj.hasTag(\"Spieler\") or obj.hasTag(\"Patrouille\") or obj.hasTag(\"Marker\")) then\n    Wait.frames(function() alleZeichnen(false) end, 30)\n  end\n  if not obj.hasTag(\"Marker\") then return end\n  if string.find(obj.getName(), \"^Broodmother\") then verseuchen(obj) end\n  local ry = 180\n  local ok, hand = pcall(function() return Player[farbe].getHandTransform() end)\n  if ok and hand then ry = hand.rotation.y + 180 end\n  obj.setRotation({0, ry, 0})\nend\n\n-- Broodmother abgelegt: Schiffskachel darunter wechselt in Zustand 2 (bio-verseucht)\nfunction verseuchen(obj)\n  local p = obj.getPosition()\n  for _, k in ipairs(getObjectsWithTag(\"Kachel\")) do\n    local q = k.getPosition()\n    if math.abs(q.x - p.x) < HALB_FELD and math.abs(q.z - p.z) < HALB_FELD and k.getStateId() == 1 then\n      local fest = k.getLock()\n      local neu = k.setState(2)\n      if neu then neu.setLock(fest) end\n      return\n    end\n  end\nend\n\n-- „Bewegung zeigen“ / „Reichweite zeigen“ (Kontextmenü der Alien-Marker): Felder kurz umranden.\n-- Kacheln tragen in den GMNotes „typ;offen“ (offen = Seiten N/O/S/W im ungedrehten Bild).\n-- Raster: Feld (i, j) = floor(x / FELD), floor(z / FELD); N = +z, O = +x, S = −z, W = −x.\nSEITEN = {\"N\", \"O\", \"S\", \"W\"}\nSCHRITT = {N = {0, 1}, O = {1, 0}, S = {0, -1}, W = {-1, 0}}\nGEGENUEBER = {N = \"S\", O = \"W\", S = \"N\", W = \"O\"}\nANZEIGE_SEK = 8\n\nfunction feld(pos) return math.floor(pos.x / FELD), math.floor(pos.z / FELD) end\nfunction schluessel(i, j) return i .. \",\" .. j end\n\nfunction rasterLesen()\n  local karte = {}\n  for _, k in ipairs(getObjectsWithTag(\"Kachel\")) do\n    local typ, offen = string.match(k.getGMNotes() or \"\", \"^([^;]*);(.*)$\")\n    if typ then\n      local dreh = math.floor((((k.getRotation().y - 180) % 360) + 45) / 90) % 4\n      local welt = {}\n      for idx, s in ipairs(SEITEN) do\n        if string.find(offen, s, 1, true) then welt[SEITEN[((idx - 1 + dreh) % 4) + 1]] = true end\n      end\n      local i, j = feld(k.getPosition())\n      karte[schluessel(i, j)] = {obj = k, offen = welt, typ = typ, i = i, j = j}\n    end\n  end\n  return karte\nend\n\n-- Darf man von Feld a in Richtung s auf Feld b? a = nil: Alien steht draußen (Weltraum) und betritt\n-- das Schiff von außen; Wände zählen dann nicht (Hülle/Schleuse).\nfunction durchgang(a, s, b, waende)\n  if not b then return false end\n  if not a or waende then return true end\n  return a.offen[s] and b.offen[GEGENUEBER[s]]\nend\n\n-- Sichtlinie: gerade durch Gänge und Räume bis zur Wand; ein 90°-Gang ist das letzte Feld.\n-- Liefert die Kachel-Einträge in Reichweite 0 … rw (eigenes Feld eingeschlossen, falls Kachel).\nfunction sichtFelder(karte, i0, j0, rw)\n  local start = karte[schluessel(i0, j0)]\n  local gefunden = {}\n  if start then table.insert(gefunden, start) end\n  for _, s in ipairs(SEITEN) do\n    local akt = start\n    local i, j = i0, j0\n    for _ = 1, rw do\n      i, j = i + SCHRITT[s][1], j + SCHRITT[s][2]\n      local nb = karte[schluessel(i, j)]\n      if not durchgang(akt, s, nb, false) then break end\n      table.insert(gefunden, nb)\n      if nb.typ == \"kurve\" then break end\n      akt = nb\n    end\n  end\n  return gefunden\nend\n\n-- Dicker Rahmen knapp innerhalb eines Feldes, etwas über der Kachel\nfunction rahmen(f, farbe)\n  local m = f.obj.getPosition()\n  local h = FELD / 2 - 0.12\n  local y = m.y + 0.12\n  return {points = {{m.x - h, y, m.z - h}, {m.x + h, y, m.z - h}, {m.x + h, y, m.z + h}, {m.x - h, y, m.z + h}},\n          color = farbe, thickness = 0.16, loop = true, square = true}\nend\n\n-- Linien zeigen und nach ANZEIGE_SEK wieder entfernen (nur, wenn inzwischen keine neue Anzeige kam)\nanzeigeNr = 0\nfunction linienZeigen(linien)\n  anzeigeNr = anzeigeNr + 1\n  local nr = anzeigeNr\n  Global.setVectorLines(linien)\n  Wait.time(function()\n    if anzeigeNr ~= nr then return end\n    if alleAn then alleZeichnen(false) else Global.setVectorLines({}) end\n  end, ANZEIGE_SEK)\nend\n\nfunction felderZeigen(p)\n  local karte = rasterLesen()\n  local i0, j0 = feld(p.obj.getPosition())\n  local start = karte[schluessel(i0, j0)]\n  local gefunden = {}\n  if p.art == \"bewegung\" then\n    local abstand = {[schluessel(i0, j0)] = 0}\n    local schlange = {{i0, j0}}\n    while #schlange > 0 do\n      local i, j = schlange[1][1], schlange[1][2]\n      table.remove(schlange, 1)\n      local d = abstand[schluessel(i, j)]\n      if d < p.wert then\n        for _, s in ipairs(SEITEN) do\n          local ni, nj = i + SCHRITT[s][1], j + SCHRITT[s][2]\n          local nk = schluessel(ni, nj)\n          if abstand[nk] == nil and durchgang(karte[schluessel(i, j)], s, karte[nk], p.waende) then\n            abstand[nk] = d + 1\n            table.insert(gefunden, karte[nk])\n            table.insert(schlange, {ni, nj})\n          end\n        end\n      end\n    end\n  else\n    gefunden = sichtFelder(karte, i0, j0, p.wert)\n  end\n  local farbe = p.art == \"bewegung\" and p.farbe or {1, 0.55, 0.1}\n  local linien = {}\n  for _, f in ipairs(gefunden) do table.insert(linien, rahmen(f, farbe)) end\n  if start and p.art == \"bewegung\" then table.insert(linien, rahmen(start, {1, 1, 1})) end\n  linienZeigen(linien)\n  local name = p.obj.getName():gsub(\" – .*\", \"\")\n  local text = p.art == \"bewegung\" and (\"Bewegung \" .. p.wert .. \": \" .. #gefunden .. \" Felder\")\n                                   or (\"Reichweite 0–\" .. p.wert .. \" (Sichtlinie): \" .. #gefunden .. \" Felder\")\n  broadcastToAll(name .. \" – \" .. text, farbe)\nend\n\n-- ===== Alien-Zug (Regeln Pascal 12.12.) =====================================================\n-- Vor dem ersten Schritt und nach jedem Schritt: Spieler/Patrouille in Reichweite (Sichtlinie) → Angriff,\n-- stehen bleiben. Sonst Hauptziel in Reichweite → Angriff aufs Ziel. Sonst einen Schritt auf einem\n-- kürzesten Weg zum Hauptziel, bis die Bewegung aufgebraucht ist. Gleich kurze Wege: alle zeigen.\n-- Aliens ignorieren sich; ein Spielerfeld darf betreten werden (Reichweite 0 → Angriff, also Stopp).\nZIEL = {gruen = \"unterkuenfte\", rot = \"maschinenraum\", blau = \"maschinenraum\"}\nZIEL_NAME = {unterkuenfte = \"Unterkünfte\", maschinenraum = \"Maschinenraum\", fusionskern = \"Reaktor\"}\nFARBE_RASSE = {gruen = {0.16, 0.67, 0.24}, rot = {0.78, 0.16, 0.16}, blau = {0.16, 0.43, 0.86}}\nMAX_WEGE = 8\nalleAn = false\n\nfunction alienInfo(obj)\n  local t = {}\n  for teil in string.gmatch(obj.getGMNotes() or \"\", \"[^;]+\") do table.insert(t, teil) end\n  if t[1] ~= \"alien\" then return nil end\n  return {rasse = t[2], bewegung = tonumber(t[3]), reichweite = tonumber(t[4]), waende = t[5] == \"1\",\n          name = t[6], staerke = t[7], attacken = t[8]}\nend\n\n-- Felder mit Spielern/Patrouillen, X-Markern (zerstört) und Maschinenraum-Markern („It's a Trap“)\nfunction lageLesen()\n  local lage = {figuren = {}, zerstoert = {}, maschinenraum = {}}\n  for _, o in ipairs(getAllObjects()) do\n    local i, j = feld(o.getPosition())\n    local k = schluessel(i, j)\n    if o.hasTag(\"Spieler\") or o.hasTag(\"Patrouille\") then\n      lage.figuren[k] = lage.figuren[k] or {}\n      table.insert(lage.figuren[k], o.getName())\n    elseif string.find(o.getName(), \"^X%-Marker\") then\n      lage.zerstoert[k] = true\n    elseif string.find(o.getName(), \"^Maschinenraum %(\") then\n      lage.maschinenraum[k] = true\n    end\n  end\n  return lage\nend\n\nfunction zielFelder(karte, lage, rasse)\n  local function suchen(typ)\n    local z = {}\n    for k, f in pairs(karte) do\n      if not lage.zerstoert[k] and (f.typ == typ or (typ == \"maschinenraum\" and lage.maschinenraum[k])) then\n        z[k] = true\n      end\n    end\n    return z\n  end\n  local typ = ZIEL[rasse] or \"maschinenraum\"\n  local z = suchen(typ)\n  if next(z) == nil then typ, z = \"fusionskern\", suchen(\"fusionskern\") end\n  return z, typ\nend\n\n-- Abstand jedes Feldes zum nächsten Zielfeld (Breitensuche von den Zielen aus)\nfunction abstaende(karte, ziele, waende)\n  local d, schlange = {}, {}\n  for k, _ in pairs(ziele) do d[k] = 0; table.insert(schlange, karte[k]) end\n  local kopf = 1\n  while kopf <= #schlange do\n    local f = schlange[kopf]; kopf = kopf + 1\n    for _, s in ipairs(SEITEN) do\n      local nk = schluessel(f.i + SCHRITT[s][1], f.j + SCHRITT[s][2])\n      local nb = karte[nk]\n      if nb and d[nk] == nil and durchgang(f, s, nb, waende) then\n        d[nk] = d[schluessel(f.i, f.j)] + 1\n        table.insert(schlange, nb)\n      end\n    end\n  end\n  -- Weltraum: leere Felder um das Schiff bekommen den Abstand zur nächsten erreichbaren Kachel + Weg dorthin\n  -- (Betreten von außen ist überall erlaubt), damit Aliens auch aus größerer Entfernung anfliegen.\n  local minI, maxI, minJ, maxJ = 1e9, -1e9, 1e9, -1e9\n  for _, f in pairs(karte) do\n    minI, maxI = math.min(minI, f.i), math.max(maxI, f.i)\n    minJ, maxJ = math.min(minJ, f.j), math.max(maxJ, f.j)\n  end\n  -- Mehrquellen-Breitensuche mit Eimern: Startwert = Abstand der Kachel + 1 für jedes leere Nachbarfeld.\n  local R = 15\n  local eimer, maxv = {}, 0\n  local function rein(i, j, v)\n    if i < minI - R or i > maxI + R or j < minJ - R or j > maxJ + R then return end\n    local k = schluessel(i, j)\n    if karte[k] or (d[k] and d[k] <= v) then return end\n    d[k] = v\n    eimer[v] = eimer[v] or {}\n    table.insert(eimer[v], {i, j})\n    if v > maxv then maxv = v end\n  end\n  for _, f in pairs(karte) do\n    local df = d[schluessel(f.i, f.j)]\n    if df then\n      for _, s in ipairs(SEITEN) do rein(f.i + SCHRITT[s][1], f.j + SCHRITT[s][2], df + 1) end\n    end\n  end\n  local v = 0\n  while v <= maxv do\n    for _, p in ipairs(eimer[v] or {}) do\n      if d[schluessel(p[1], p[2])] == v then\n        for _, s in ipairs(SEITEN) do rein(p[1] + SCHRITT[s][1], p[2] + SCHRITT[s][2], v + 1) end\n      end\n    end\n    v = v + 1\n  end\n  return d\nend\n\n-- Was sieht das Alien von (i, j) aus? Erst Figuren, dann Ziel.\nfunction pruefen(karte, lage, ziele, i, j, rw)\n  local ziel = nil\n  for _, f in ipairs(sichtFelder(karte, i, j, rw)) do\n    local k = schluessel(f.i, f.j)\n    if lage.figuren[k] then return {art = \"spieler\", k = k, namen = lage.figuren[k]} end\n    if ziele[k] and not ziel then ziel = {art = \"ziel\", k = k} end\n  end\n  -- Alien im Weltraum ohne Kachel: Figuren auf dem eigenen Feld gibt es dort nicht\n  return ziel\nend\n\nfunction zugBerechnen(karte, lage, alien, cache)\n  local info = alienInfo(alien)\n  if not info then return nil end\n  local ziele, zieltyp = zielFelder(karte, lage, info.rasse)\n  -- Abstände hängen nur von Zieltyp und Wand-Durchgang ab: pro Durchlauf einmal rechnen\n  local ck = zieltyp .. (info.waende and \"|w\" or \"\")\n  local d = cache and cache[ck]\n  if not d then\n    d = abstaende(karte, ziele, info.waende)\n    if cache then cache[ck] = d end\n  end\n  local i0, j0 = feld(alien.getPosition())\n  local wege = {}\n  local function weiter(i, j, pfad, rest)\n    if #wege >= MAX_WEGE then return end\n    local a = pruefen(karte, lage, ziele, i, j, info.reichweite)\n    if a or rest == 0 then\n      table.insert(wege, {pfad = pfad, angriff = a})\n      return\n    end\n    local hier = karte[schluessel(i, j)]\n    local dh = d[schluessel(i, j)]\n    -- Kandidaten: Nachbarn, die dem Ziel einen Schritt näher sind. Im Schiff nur Kacheln (durch Öffnungen),\n    -- im Weltraum auch leere Felder (Anflug).\n    local kand = {}\n    for _, s in ipairs(SEITEN) do\n      local ni, nj = i + SCHRITT[s][1], j + SCHRITT[s][2]\n      local nk = schluessel(ni, nj)\n      local nb = karte[nk]\n      if dh and d[nk] == dh - 1 and ((nb and durchgang(hier, s, nb, info.waende)) or (not nb and not hier)) then\n        table.insert(kand, {ni, nj})\n      end\n    end\n    -- Im Weltraum gibt es viele gleich lange Treppen-Wege: nur einen nehmen, möglichst geradeaus weiter\n    if not hier and #kand > 1 then\n      local wahl = kand[1]\n      local v = pfad[#pfad - 1]\n      if v then\n        for _, n in ipairs(kand) do\n          if n[1] - i == i - v[1] and n[2] - j == j - v[2] then wahl = n end\n        end\n      end\n      kand = {wahl}\n    end\n    if #kand == 0 then\n      table.insert(wege, {pfad = pfad, angriff = nil, keinWeg = true})\n      return\n    end\n    for _, n in ipairs(kand) do\n      local p2 = {}\n      for _, x in ipairs(pfad) do table.insert(p2, x) end\n      table.insert(p2, n)\n      weiter(n[1], n[2], p2, rest - 1)\n    end\n  end\n  weiter(i0, j0, {{i0, j0}}, info.bewegung)\n  return {info = info, wege = wege, zieltyp = zieltyp}\nend\n\nfunction mitte(karte, i, j, hoehe)\n  local f = karte[schluessel(i, j)]\n  local y = (f and f.obj.getPosition().y or 1) + hoehe\n  return {(i + 0.5) * FELD, y, (j + 0.5) * FELD}\nend\n\nfunction rahmenFeld(karte, i, j, farbe, dicke, rand)\n  local m = mitte(karte, i, j, 0.12)\n  local h = FELD / 2 - (rand or 0.12)\n  return {points = {{m[1] - h, m[2], m[3] - h}, {m[1] + h, m[2], m[3] - h}, {m[1] + h, m[2], m[3] + h},\n                    {m[1] - h, m[2], m[3] + h}}, color = farbe, thickness = dicke, loop = true, square = true}\nend\n\n-- Linien für einen berechneten Zug: Weg (Rassenfarbe), Endfeld, Angriff (rot), optional Reichweite (orange)\nfunction zugLinien(karte, z, mitReichweite, versatz)\n  local linien = {}\n  local farbe = FARBE_RASSE[z.info.rasse] or {1, 1, 1}\n  for n, w in ipairs(z.wege) do\n    local v = (n - 1) * 0.08 * (versatz or 1)   -- gleich kurze Wege leicht versetzt, damit beide sichtbar sind\n    local punkte = {}\n    for _, p in ipairs(w.pfad) do\n      local m = mitte(karte, p[1], p[2], 0.25)\n      table.insert(punkte, {m[1] + v, m[2], m[3] + v})\n    end\n    if #punkte > 1 then table.insert(linien, {points = punkte, color = farbe, thickness = 0.1}) end\n    local e = w.pfad[#w.pfad]\n    table.insert(linien, rahmenFeld(karte, e[1], e[2], farbe, 0.14, 0.18))\n    if w.angriff then\n      local ai, aj = string.match(w.angriff.k, \"^(-?%d+),(-?%d+)$\")\n      local von = mitte(karte, e[1], e[2], 0.35)\n      local nach = mitte(karte, tonumber(ai), tonumber(aj), 0.35)\n      table.insert(linien, {points = {von, nach}, color = {1, 0.1, 0.1}, thickness = 0.14})\n      table.insert(linien, rahmenFeld(karte, tonumber(ai), tonumber(aj), {1, 0.1, 0.1}, 0.1, 0.3))\n    end\n    if mitReichweite then\n      for _, f in ipairs(sichtFelder(karte, e[1], e[2], z.info.reichweite)) do\n        table.insert(linien, rahmenFeld(karte, f.i, f.j, {1, 0.55, 0.1}, 0.06, 0.08))\n      end\n    end\n  end\n  return linien\nend\n\nfunction zugText(z)\n  local i = z.info\n  local teile = {}\n  for _, w in ipairs(z.wege) do\n    local schritte = #w.pfad - 1\n    local t = schritte .. (schritte == 1 and \" Feld\" or \" Felder\")\n    if w.angriff and w.angriff.art == \"spieler\" then\n      t = t .. \", greift \" .. table.concat(w.angriff.namen, \"/\") .. \" an\"\n    elseif w.angriff then\n      t = t .. \", greift \" .. (ZIEL_NAME[z.zieltyp] or z.zieltyp) .. \" an\"\n    elseif w.keinWeg then\n      t = t .. \", kein Weg zum Ziel\"\n    end\n    table.insert(teile, t)\n  end\n  local text = i.name .. \": \" .. table.concat(teile, \" | \")\n  if #z.wege > 1 then text = text .. \"  (\" .. #z.wege .. \" gleich kurze Wege – Spieler wählen)\" end\n  if string.find(text, \"greift\") then text = text .. \"  [Stärke \" .. i.staerke .. \", Attacken \" .. i.attacken .. \"]\" end\n  return text\nend\n\n-- Ein Alien (Kontextmenü „Zug zeigen“): mit Reichweite, 8 s\nfunction zugZeigen(p)\n  local karte, lage = rasterLesen(), lageLesen()\n  local z = zugBerechnen(karte, lage, p.obj)\n  if not z then return end\n  broadcastToAll(zugText(z), FARBE_RASSE[z.info.rasse])\n  linienZeigen(zugLinien(karte, z, true))\nend\n\n-- Alle Aliens (Knopf „Alien-Züge zeigen“): bleibt an, bis der Knopf wieder gedrückt wird\nfunction alleLinien()\n  local karte, lage = rasterLesen(), lageLesen()\n  local linien, texte, cache = {}, {}, {}\n  for _, o in ipairs(getObjectsWithTag(\"Alien\")) do\n    if not string.find(o.getName(), \"besiegt\") then\n      local z = zugBerechnen(karte, lage, o, cache)\n      if z then\n        for _, l in ipairs(zugLinien(karte, z, false)) do table.insert(linien, l) end\n        table.insert(texte, zugText(z))\n      end\n    end\n  end\n  return linien, texte\nend\n\nfunction alleZeichnen(melden)\n  local linien, texte = alleLinien()\n  Global.setVectorLines(linien)\n  if melden then\n    if #texte == 0 then broadcastToAll(\"Keine Aliens auf dem Tisch.\", {0.6, 0.9, 1}) end\n    for _, t in ipairs(texte) do printToAll(t, {0.6, 0.9, 1}) end\n  end\nend\n\nfunction alleUmschalten(spieler)\n  alleAn = not alleAn\n  UI.setAttribute(\"zuege\", \"text\", alleAn and \"Alien-Züge ausblenden\" or \"Alien-Züge zeigen\")\n  UI.setAttribute(\"zuege\", \"color\", alleAn and \"#12465A\" or \"#1E2430\")\n  anzeigeNr = anzeigeNr + 1\n  if alleAn then alleZeichnen(true) else Global.setVectorLines({}) end\nend\n\nfunction bauModus(spieler)\n  gesperrt = not gesperrt\n  for _, o in ipairs(getObjectsWithTag(\"Kachel\")) do\n    o.setLock(gesperrt)\n  end\n  anzeigen()\n  broadcastToAll(spieler.steam_name .. (gesperrt and \": Schiff gesperrt\" or \": Bau-Modus – Kacheln beweglich\"))\nend\n",
+ "XmlUI": "<Button id=\"bau\" onClick=\"bauModus\" rectAlignment=\"UpperRight\" offsetXY=\"-20 -70\"\n  width=\"260\" height=\"40\" fontSize=\"17\" fontStyle=\"Bold\" color=\"#1E2430\" textColor=\"#FFD24A\">Schiff gesperrt</Button>\n<Button id=\"zuege\" onClick=\"alleUmschalten\" rectAlignment=\"UpperRight\" offsetXY=\"-20 -116\"\n  width=\"260\" height=\"40\" fontSize=\"17\" fontStyle=\"Bold\" color=\"#1E2430\" textColor=\"#9FE0FF\">Alien-Züge zeigen</Button>\n<Text id=\"version\" rectAlignment=\"LowerRight\" offsetXY=\"-90 12\" width=\"360\" height=\"24\" fontSize=\"14\"\n  color=\"#9FB4CC\" alignment=\"LowerRight\">Sector El Diablo · Stand 12.12.2026 14:02</Text>\n<!-- Alien besiegt: Wer bekommt die XP? Sichtbar nur für den Spieler, der geklickt hat (Global-Lua xpFragen) -->\n<Panel id=\"xpWahl\" active=\"false\" width=\"460\" height=\"150\" color=\"#141A24F2\" outline=\"#FFD24A\" outlineSize=\"2 2\"\n  rectAlignment=\"MiddleCenter\" allowDragging=\"true\" returnToOriginalPositionWhenReleased=\"false\">\n  <Text id=\"xpText\" rectAlignment=\"UpperCenter\" offsetXY=\"0 -14\" width=\"440\" height=\"50\" fontSize=\"20\"\n    fontStyle=\"Bold\" color=\"#FFFFFF\" alignment=\"MiddleCenter\">Wer bekommt die XP?</Text>\n  <HorizontalLayout rectAlignment=\"LowerCenter\" offsetXY=\"0 16\" width=\"440\" height=\"56\" spacing=\"8\">\n    <Button onClick=\"xpGewaehlt(Red)\" color=\"#DB1A18\" textColor=\"#FFFFFF\" fontSize=\"18\" fontStyle=\"Bold\">Rot</Button>\n    <Button onClick=\"xpGewaehlt(Yellow)\" color=\"#E6E62B\" textColor=\"#202020\" fontSize=\"18\" fontStyle=\"Bold\">Gelb</Button>\n    <Button onClick=\"xpGewaehlt(Green)\" color=\"#31B32B\" textColor=\"#FFFFFF\" fontSize=\"18\" fontStyle=\"Bold\">Grün</Button>\n    <Button onClick=\"xpGewaehlt(Blue)\" color=\"#1F87FF\" textColor=\"#FFFFFF\" fontSize=\"18\" fontStyle=\"Bold\">Blau</Button>\n    <Button onClick=\"xpAbbrechen\" color=\"#3A4250\" textColor=\"#DDDDDD\" fontSize=\"15\">Abbrechen</Button>\n  </HorizontalLayout>\n</Panel>\n",
+ "LuaScript": "-- Sector El Diablo – Global\ngesperrt = true\nVERSION = \"Sector El Diablo · Stand 12.12.2026 14:02\"\nHALB_FELD = 0.8  -- halbe Feldbreite in TTS-Einheiten\nFELD = 1.6  -- Feldbreite in TTS-Einheiten\n\nfunction onLoad(state)\n  if state and state ~= \"\" then\n    local d = JSON.decode(state)\n    if d and d.gesperrt ~= nil then gesperrt = d.gesperrt end\n    if d and d.buchungen then buchungen = d.buchungen end\n  end\n  anzeigen()\nend\n\nfunction onSave() return JSON.encode({gesperrt = gesperrt, buchungen = buchungen}) end\n\n-- XP-Buchungen besiegter Aliens (Schlüssel: GUID des Markers im Zustand 0 LP). Verlässt der Marker\n-- den Zustand 0 wieder (Rechtsklick, Zahl tippen), wird genau diese Buchung am Zähler zurückgenommen.\nbuchungen = {}\n\nfunction buchen(p)\n  buchungen[p.guid] = {farbe = p.farbe, xp = p.xp, df = p.df, extra = p.extra, name = p.name}\nend\n\n-- Farbwahl-Fenster: der Alien-Marker ruft xpFragen auf, die Knöpfe rufen xpGewaehlt bzw. xpAbbrechen\nxpOffen = nil   -- GUID des Markers, für den gerade gefragt wird\n\nfunction xpFragen(p)\n  xpOffen = p.guid\n  UI.setValue(\"xpText\", p.text)\n  UI.setAttribute(\"xpWahl\", \"visibility\", p.farbe)\n  UI.setAttribute(\"xpWahl\", \"active\", \"true\")\nend\n\nfunction xpSchliessen()\n  xpOffen = nil\n  UI.setAttribute(\"xpWahl\", \"active\", \"false\")\nend\n\nfunction xpGewaehlt(spieler, farbe)\n  local m = xpOffen and getObjectFromGUID(xpOffen)\n  xpSchliessen()\n  if m then m.call(\"besiegtVon\", {farbe = farbe}) end\nend\n\nfunction xpAbbrechen() xpSchliessen() end\n\nfunction zurueckbuchen(p)\n  local b = buchungen[p.guid]\n  if not b then return end\n  buchungen[p.guid] = nil\n  local z = getObjectsWithTag(\"Zaehler_\" .. b.farbe)[1]\n  if not z then return end\n  local r = z.call(\"xpAbziehen\", b)\n  broadcastToAll((b.name or \"Alien\") .. \" nicht besiegt: −\" .. b.xp .. \" XP zurückgebucht → Flammen \" .. r.flammen ..\n    \", XP \" .. r.xp .. \", Spawn \" .. r.spawn, stringColorToRGB(b.farbe) or {1, 1, 1})\nend\n\nfunction anzeigen()\n  if gesperrt then\n    UI.setAttribute(\"bau\", \"text\", \"Schiff gesperrt\")\n    UI.setAttribute(\"bau\", \"color\", \"#1E2430\")\n  else\n    UI.setAttribute(\"bau\", \"text\", \"Bau-Modus (Kacheln frei)\")\n    UI.setAttribute(\"bau\", \"color\", \"#7A3A12\")\n  end\nend\n\n-- Marker und Aliens (Tag „Marker“) beim Ablegen flach und zum ablegenden Spieler ausrichten.\n-- Spieler ohne Platz (z. B. Weiß) bekommen die Ausrichtung von Rot.\nfunction onObjectDrop(farbe, obj)\n  if alleAn and (obj.hasTag(\"Alien\") or obj.hasTag(\"Spieler\") or obj.hasTag(\"Patrouille\") or obj.hasTag(\"Marker\")) then\n    Wait.frames(function() alleZeichnen(false) end, 30)\n  end\n  if not obj.hasTag(\"Marker\") then return end\n  if string.find(obj.getName(), \"^Broodmother\") then verseuchen(obj) end\n  local ry = 180\n  local ok, hand = pcall(function() return Player[farbe].getHandTransform() end)\n  if ok and hand then ry = hand.rotation.y + 180 end\n  obj.setRotation({0, ry, 0})\nend\n\n-- Broodmother abgelegt: Schiffskachel darunter wechselt in Zustand 2 (bio-verseucht)\nfunction verseuchen(obj)\n  local p = obj.getPosition()\n  for _, k in ipairs(getObjectsWithTag(\"Kachel\")) do\n    local q = k.getPosition()\n    if math.abs(q.x - p.x) < HALB_FELD and math.abs(q.z - p.z) < HALB_FELD and k.getStateId() == 1 then\n      local fest = k.getLock()\n      local neu = k.setState(2)\n      if neu then neu.setLock(fest) end\n      return\n    end\n  end\nend\n\n-- „Bewegung zeigen“ / „Reichweite zeigen“ (Kontextmenü der Alien-Marker): Felder kurz umranden.\n-- Kacheln tragen in den GMNotes „typ;offen“ (offen = Seiten N/O/S/W im ungedrehten Bild).\n-- Raster: Feld (i, j) = floor(x / FELD), floor(z / FELD); N = +z, O = +x, S = −z, W = −x.\nSEITEN = {\"N\", \"O\", \"S\", \"W\"}\nSCHRITT = {N = {0, 1}, O = {1, 0}, S = {0, -1}, W = {-1, 0}}\nGEGENUEBER = {N = \"S\", O = \"W\", S = \"N\", W = \"O\"}\nANZEIGE_SEK = 8\n\nfunction feld(pos) return math.floor(pos.x / FELD), math.floor(pos.z / FELD) end\nfunction schluessel(i, j) return i .. \",\" .. j end\n\nfunction rasterLesen()\n  local karte = {}\n  for _, k in ipairs(getObjectsWithTag(\"Kachel\")) do\n    local typ, offen = string.match(k.getGMNotes() or \"\", \"^([^;]*);(.*)$\")\n    if typ then\n      local dreh = math.floor((((k.getRotation().y - 180) % 360) + 45) / 90) % 4\n      local welt = {}\n      for idx, s in ipairs(SEITEN) do\n        if string.find(offen, s, 1, true) then welt[SEITEN[((idx - 1 + dreh) % 4) + 1]] = true end\n      end\n      local i, j = feld(k.getPosition())\n      karte[schluessel(i, j)] = {obj = k, offen = welt, typ = typ, i = i, j = j}\n    end\n  end\n  return karte\nend\n\n-- Darf man von Feld a in Richtung s auf Feld b? a = nil: Alien steht draußen (Weltraum) und betritt\n-- das Schiff von außen; Wände zählen dann nicht (Hülle/Schleuse).\nfunction durchgang(a, s, b, waende)\n  if not b then return false end\n  if not a or waende then return true end\n  return a.offen[s] and b.offen[GEGENUEBER[s]]\nend\n\n-- Sichtlinie: gerade durch Gänge und Räume bis zur Wand; ein 90°-Gang ist das letzte Feld.\n-- Liefert die Kachel-Einträge in Reichweite 0 … rw (eigenes Feld eingeschlossen, falls Kachel).\nfunction sichtFelder(karte, i0, j0, rw)\n  local start = karte[schluessel(i0, j0)]\n  local gefunden = {}\n  if start then table.insert(gefunden, start) end\n  for _, s in ipairs(SEITEN) do\n    local akt = start\n    local i, j = i0, j0\n    for _ = 1, rw do\n      i, j = i + SCHRITT[s][1], j + SCHRITT[s][2]\n      local nb = karte[schluessel(i, j)]\n      if not durchgang(akt, s, nb, false) then break end\n      table.insert(gefunden, nb)\n      if nb.typ == \"kurve\" then break end\n      akt = nb\n    end\n  end\n  return gefunden\nend\n\n-- Dicker Rahmen knapp innerhalb eines Feldes, etwas über der Kachel\nfunction rahmen(f, farbe)\n  local m = f.obj.getPosition()\n  local h = FELD / 2 - 0.12\n  local y = m.y + 0.12\n  return {points = {{m.x - h, y, m.z - h}, {m.x + h, y, m.z - h}, {m.x + h, y, m.z + h}, {m.x - h, y, m.z + h}},\n          color = farbe, thickness = 0.16, loop = true, square = true}\nend\n\n-- Linien zeigen und nach ANZEIGE_SEK wieder entfernen (nur, wenn inzwischen keine neue Anzeige kam)\nanzeigeNr = 0\nfunction linienZeigen(linien)\n  anzeigeNr = anzeigeNr + 1\n  local nr = anzeigeNr\n  Global.setVectorLines(linien)\n  Wait.time(function()\n    if anzeigeNr ~= nr then return end\n    if alleAn then alleZeichnen(false) else Global.setVectorLines({}) end\n  end, ANZEIGE_SEK)\nend\n\nfunction felderZeigen(p)\n  local karte = rasterLesen()\n  local i0, j0 = feld(p.obj.getPosition())\n  local start = karte[schluessel(i0, j0)]\n  local gefunden = {}\n  if p.art == \"bewegung\" then\n    local abstand = {[schluessel(i0, j0)] = 0}\n    local schlange = {{i0, j0}}\n    while #schlange > 0 do\n      local i, j = schlange[1][1], schlange[1][2]\n      table.remove(schlange, 1)\n      local d = abstand[schluessel(i, j)]\n      if d < p.wert then\n        for _, s in ipairs(SEITEN) do\n          local ni, nj = i + SCHRITT[s][1], j + SCHRITT[s][2]\n          local nk = schluessel(ni, nj)\n          if abstand[nk] == nil and durchgang(karte[schluessel(i, j)], s, karte[nk], p.waende) then\n            abstand[nk] = d + 1\n            table.insert(gefunden, karte[nk])\n            table.insert(schlange, {ni, nj})\n          end\n        end\n      end\n    end\n  else\n    gefunden = sichtFelder(karte, i0, j0, p.wert)\n  end\n  local farbe = p.art == \"bewegung\" and p.farbe or {1, 0.55, 0.1}\n  local linien = {}\n  for _, f in ipairs(gefunden) do table.insert(linien, rahmen(f, farbe)) end\n  if start and p.art == \"bewegung\" then table.insert(linien, rahmen(start, {1, 1, 1})) end\n  linienZeigen(linien)\n  local name = p.obj.getName():gsub(\" – .*\", \"\")\n  local text = p.art == \"bewegung\" and (\"Bewegung \" .. p.wert .. \": \" .. #gefunden .. \" Felder\")\n                                   or (\"Reichweite 0–\" .. p.wert .. \" (Sichtlinie): \" .. #gefunden .. \" Felder\")\n  broadcastToAll(name .. \" – \" .. text, farbe)\nend\n\n-- ===== Alien-Zug (Regeln Pascal 12.12.) =====================================================\n-- Vor dem ersten Schritt und nach jedem Schritt: Spieler/Patrouille in Reichweite (Sichtlinie) → Angriff,\n-- stehen bleiben. Sonst Hauptziel in Reichweite → Angriff aufs Ziel. Sonst einen Schritt auf einem\n-- kürzesten Weg zum Hauptziel, bis die Bewegung aufgebraucht ist. Gleich kurze Wege: alle zeigen.\n-- Aliens ignorieren sich; ein Spielerfeld darf betreten werden (Reichweite 0 → Angriff, also Stopp).\nZIEL = {gruen = \"unterkuenfte\", rot = \"maschinenraum\", blau = \"maschinenraum\"}\nZIEL_NAME = {unterkuenfte = \"Unterkünfte\", maschinenraum = \"Maschinenraum\", fusionskern = \"Reaktor\"}\nFARBE_RASSE = {gruen = {0.16, 0.67, 0.24}, rot = {0.78, 0.16, 0.16}, blau = {0.16, 0.43, 0.86}}\nMAX_WEGE = 8\nalleAn = false\n\nfunction alienInfo(obj)\n  local t = {}\n  for teil in string.gmatch(obj.getGMNotes() or \"\", \"[^;]+\") do table.insert(t, teil) end\n  if t[1] ~= \"alien\" then return nil end\n  return {rasse = t[2], bewegung = tonumber(t[3]), reichweite = tonumber(t[4]), waende = t[5] == \"1\",\n          name = t[6], staerke = t[7], attacken = t[8]}\nend\n\n-- Felder mit Spielern/Patrouillen, X-Markern (zerstört) und Maschinenraum-Markern („It's a Trap“)\nfunction lageLesen()\n  local lage = {figuren = {}, zerstoert = {}, maschinenraum = {}}\n  for _, o in ipairs(getAllObjects()) do\n    local i, j = feld(o.getPosition())\n    local k = schluessel(i, j)\n    if o.hasTag(\"Spieler\") or o.hasTag(\"Patrouille\") then\n      lage.figuren[k] = lage.figuren[k] or {}\n      table.insert(lage.figuren[k], o.getName())\n    elseif string.find(o.getName(), \"^X%-Marker\") then\n      lage.zerstoert[k] = true\n    elseif string.find(o.getName(), \"^Maschinenraum %(\") then\n      lage.maschinenraum[k] = true\n    end\n  end\n  return lage\nend\n\nfunction zielFelder(karte, lage, rasse)\n  local function suchen(typ)\n    local z = {}\n    for k, f in pairs(karte) do\n      if not lage.zerstoert[k] and (f.typ == typ or (typ == \"maschinenraum\" and lage.maschinenraum[k])) then\n        z[k] = true\n      end\n    end\n    return z\n  end\n  local typ = ZIEL[rasse] or \"maschinenraum\"\n  local z = suchen(typ)\n  if next(z) == nil then typ, z = \"fusionskern\", suchen(\"fusionskern\") end\n  return z, typ\nend\n\n-- Abstand jedes Feldes zum nächsten Zielfeld (Breitensuche von den Zielen aus)\nfunction abstaende(karte, ziele, waende)\n  local d, schlange = {}, {}\n  for k, _ in pairs(ziele) do d[k] = 0; table.insert(schlange, karte[k]) end\n  local kopf = 1\n  while kopf <= #schlange do\n    local f = schlange[kopf]; kopf = kopf + 1\n    for _, s in ipairs(SEITEN) do\n      local nk = schluessel(f.i + SCHRITT[s][1], f.j + SCHRITT[s][2])\n      local nb = karte[nk]\n      if nb and d[nk] == nil and durchgang(f, s, nb, waende) then\n        d[nk] = d[schluessel(f.i, f.j)] + 1\n        table.insert(schlange, nb)\n      end\n    end\n  end\n  -- Weltraum: leere Felder um das Schiff bekommen den Abstand zur nächsten erreichbaren Kachel + Weg dorthin\n  -- (Betreten von außen ist überall erlaubt), damit Aliens auch aus größerer Entfernung anfliegen.\n  local minI, maxI, minJ, maxJ = 1e9, -1e9, 1e9, -1e9\n  for _, f in pairs(karte) do\n    minI, maxI = math.min(minI, f.i), math.max(maxI, f.i)\n    minJ, maxJ = math.min(minJ, f.j), math.max(maxJ, f.j)\n  end\n  -- Mehrquellen-Breitensuche mit Eimern: Startwert = Abstand der Kachel + 1 für jedes leere Nachbarfeld.\n  local R = 15\n  local eimer, maxv = {}, 0\n  local function rein(i, j, v)\n    if i < minI - R or i > maxI + R or j < minJ - R or j > maxJ + R then return end\n    local k = schluessel(i, j)\n    if karte[k] or (d[k] and d[k] <= v) then return end\n    d[k] = v\n    eimer[v] = eimer[v] or {}\n    table.insert(eimer[v], {i, j})\n    if v > maxv then maxv = v end\n  end\n  for _, f in pairs(karte) do\n    local df = d[schluessel(f.i, f.j)]\n    if df then\n      for _, s in ipairs(SEITEN) do rein(f.i + SCHRITT[s][1], f.j + SCHRITT[s][2], df + 1) end\n    end\n  end\n  local v = 0\n  while v <= maxv do\n    for _, p in ipairs(eimer[v] or {}) do\n      if d[schluessel(p[1], p[2])] == v then\n        for _, s in ipairs(SEITEN) do rein(p[1] + SCHRITT[s][1], p[2] + SCHRITT[s][2], v + 1) end\n      end\n    end\n    v = v + 1\n  end\n  return d\nend\n\n-- Was sieht das Alien von (i, j) aus? Erst Figuren, dann Ziel.\nfunction pruefen(karte, lage, ziele, i, j, rw)\n  local ziel = nil\n  for _, f in ipairs(sichtFelder(karte, i, j, rw)) do\n    local k = schluessel(f.i, f.j)\n    if lage.figuren[k] then return {art = \"spieler\", k = k, namen = lage.figuren[k]} end\n    if ziele[k] and not ziel then ziel = {art = \"ziel\", k = k} end\n  end\n  -- Alien im Weltraum ohne Kachel: Figuren auf dem eigenen Feld gibt es dort nicht\n  return ziel\nend\n\nfunction zugBerechnen(karte, lage, alien, cache)\n  local info = alienInfo(alien)\n  if not info then return nil end\n  local ziele, zieltyp = zielFelder(karte, lage, info.rasse)\n  -- Abstände hängen nur von Zieltyp und Wand-Durchgang ab: pro Durchlauf einmal rechnen\n  local ck = zieltyp .. (info.waende and \"|w\" or \"\")\n  local d = cache and cache[ck]\n  if not d then\n    d = abstaende(karte, ziele, info.waende)\n    if cache then cache[ck] = d end\n  end\n  local i0, j0 = feld(alien.getPosition())\n  local wege = {}\n  local function weiter(i, j, pfad, rest)\n    if #wege >= MAX_WEGE then return end\n    local a = pruefen(karte, lage, ziele, i, j, info.reichweite)\n    if a or rest == 0 then\n      table.insert(wege, {pfad = pfad, angriff = a})\n      return\n    end\n    local hier = karte[schluessel(i, j)]\n    local dh = d[schluessel(i, j)]\n    -- Kandidaten: Nachbarn, die dem Ziel einen Schritt näher sind. Im Schiff nur Kacheln (durch Öffnungen),\n    -- im Weltraum auch leere Felder (Anflug).\n    local kand = {}\n    for _, s in ipairs(SEITEN) do\n      local ni, nj = i + SCHRITT[s][1], j + SCHRITT[s][2]\n      local nk = schluessel(ni, nj)\n      local nb = karte[nk]\n      if dh and d[nk] == dh - 1 and ((nb and durchgang(hier, s, nb, info.waende)) or (not nb and not hier)) then\n        table.insert(kand, {ni, nj})\n      end\n    end\n    -- Im Weltraum gibt es viele gleich lange Treppen-Wege: nur einen nehmen, möglichst geradeaus weiter\n    if not hier and #kand > 1 then\n      local wahl = kand[1]\n      local v = pfad[#pfad - 1]\n      if v then\n        for _, n in ipairs(kand) do\n          if n[1] - i == i - v[1] and n[2] - j == j - v[2] then wahl = n end\n        end\n      end\n      kand = {wahl}\n    end\n    if #kand == 0 then\n      table.insert(wege, {pfad = pfad, angriff = nil, keinWeg = true})\n      return\n    end\n    for _, n in ipairs(kand) do\n      local p2 = {}\n      for _, x in ipairs(pfad) do table.insert(p2, x) end\n      table.insert(p2, n)\n      weiter(n[1], n[2], p2, rest - 1)\n    end\n  end\n  weiter(i0, j0, {{i0, j0}}, info.bewegung)\n  return {info = info, wege = wege, zieltyp = zieltyp}\nend\n\nfunction mitte(karte, i, j, hoehe)\n  local f = karte[schluessel(i, j)]\n  local y = (f and f.obj.getPosition().y or 1) + hoehe\n  return {(i + 0.5) * FELD, y, (j + 0.5) * FELD}\nend\n\nfunction rahmenFeld(karte, i, j, farbe, dicke, rand)\n  local m = mitte(karte, i, j, 0.12)\n  local h = FELD / 2 - (rand or 0.12)\n  return {points = {{m[1] - h, m[2], m[3] - h}, {m[1] + h, m[2], m[3] - h}, {m[1] + h, m[2], m[3] + h},\n                    {m[1] - h, m[2], m[3] + h}}, color = farbe, thickness = dicke, loop = true, square = true}\nend\n\n-- Linien für einen berechneten Zug: Weg (Rassenfarbe), Endfeld, Angriff (rot), optional Reichweite (orange)\nfunction zugLinien(karte, z, mitReichweite, versatz)\n  local linien = {}\n  local farbe = FARBE_RASSE[z.info.rasse] or {1, 1, 1}\n  for n, w in ipairs(z.wege) do\n    local v = (n - 1) * 0.08 * (versatz or 1)   -- gleich kurze Wege leicht versetzt, damit beide sichtbar sind\n    local punkte = {}\n    for _, p in ipairs(w.pfad) do\n      local m = mitte(karte, p[1], p[2], 0.25)\n      table.insert(punkte, {m[1] + v, m[2], m[3] + v})\n    end\n    if #punkte > 1 then table.insert(linien, {points = punkte, color = farbe, thickness = 0.1}) end\n    local e = w.pfad[#w.pfad]\n    table.insert(linien, rahmenFeld(karte, e[1], e[2], farbe, 0.14, 0.18))\n    if w.angriff then\n      local ai, aj = string.match(w.angriff.k, \"^(-?%d+),(-?%d+)$\")\n      local von = mitte(karte, e[1], e[2], 0.35)\n      local nach = mitte(karte, tonumber(ai), tonumber(aj), 0.35)\n      table.insert(linien, {points = {von, nach}, color = {1, 0.1, 0.1}, thickness = 0.14})\n      table.insert(linien, rahmenFeld(karte, tonumber(ai), tonumber(aj), {1, 0.1, 0.1}, 0.1, 0.3))\n    end\n    if mitReichweite then\n      for _, f in ipairs(sichtFelder(karte, e[1], e[2], z.info.reichweite)) do\n        table.insert(linien, rahmenFeld(karte, f.i, f.j, {1, 0.55, 0.1}, 0.06, 0.08))\n      end\n    end\n  end\n  return linien\nend\n\nfunction zugText(z)\n  local i = z.info\n  local teile = {}\n  for _, w in ipairs(z.wege) do\n    local schritte = #w.pfad - 1\n    local t = schritte .. (schritte == 1 and \" Feld\" or \" Felder\")\n    if w.angriff and w.angriff.art == \"spieler\" then\n      t = t .. \", greift \" .. table.concat(w.angriff.namen, \"/\") .. \" an\"\n    elseif w.angriff then\n      t = t .. \", greift \" .. (ZIEL_NAME[z.zieltyp] or z.zieltyp) .. \" an\"\n    elseif w.keinWeg then\n      t = t .. \", kein Weg zum Ziel\"\n    end\n    table.insert(teile, t)\n  end\n  local text = i.name .. \": \" .. table.concat(teile, \" | \")\n  if #z.wege > 1 then text = text .. \"  (\" .. #z.wege .. \" gleich kurze Wege – Spieler wählen)\" end\n  if string.find(text, \"greift\") then text = text .. \"  [Stärke \" .. i.staerke .. \", Attacken \" .. i.attacken .. \"]\" end\n  return text\nend\n\n-- Ein Alien (Kontextmenü „Zug zeigen“): mit Reichweite, 8 s\nfunction zugZeigen(p)\n  local karte, lage = rasterLesen(), lageLesen()\n  local z = zugBerechnen(karte, lage, p.obj)\n  if not z then return end\n  broadcastToAll(zugText(z), FARBE_RASSE[z.info.rasse])\n  linienZeigen(zugLinien(karte, z, true))\nend\n\n-- Alle Aliens (Knopf „Alien-Züge zeigen“): bleibt an, bis der Knopf wieder gedrückt wird\nfunction alleLinien()\n  local karte, lage = rasterLesen(), lageLesen()\n  local linien, texte, cache = {}, {}, {}\n  for _, o in ipairs(getObjectsWithTag(\"Alien\")) do\n    if not string.find(o.getName(), \"besiegt\") then\n      local z = zugBerechnen(karte, lage, o, cache)\n      if z then\n        for _, l in ipairs(zugLinien(karte, z, false)) do table.insert(linien, l) end\n        table.insert(texte, zugText(z))\n      end\n    end\n  end\n  return linien, texte\nend\n\nfunction alleZeichnen(melden)\n  local linien, texte = alleLinien()\n  Global.setVectorLines(linien)\n  if melden then\n    if #texte == 0 then broadcastToAll(\"Keine Aliens auf dem Tisch.\", {0.6, 0.9, 1}) end\n    for _, t in ipairs(texte) do printToAll(t, {0.6, 0.9, 1}) end\n  end\nend\n\nfunction alleUmschalten(spieler)\n  alleAn = not alleAn\n  UI.setAttribute(\"zuege\", \"text\", alleAn and \"Alien-Züge ausblenden\" or \"Alien-Züge zeigen\")\n  UI.setAttribute(\"zuege\", \"color\", alleAn and \"#12465A\" or \"#1E2430\")\n  anzeigeNr = anzeigeNr + 1\n  if alleAn then alleZeichnen(true) else Global.setVectorLines({}) end\nend\n\nfunction bauModus(spieler)\n  gesperrt = not gesperrt\n  for _, o in ipairs(getObjectsWithTag(\"Kachel\")) do\n    o.setLock(gesperrt)\n  end\n  anzeigen()\n  broadcastToAll(spieler.steam_name .. (gesperrt and \": Schiff gesperrt\" or \": Bau-Modus – Kacheln beweglich\"))\nend\n",
  "LuaScriptState": "{\"gesperrt\": true}",
  "Grid": {
   "Type": 0,
@@ -3374,15 +3374,15 @@
     "posY": 1.05,
     "posZ": 2.4,
     "rotX": 0.0,
-    "rotY": 270,
+    "rotY": 180,
     "rotZ": 0.0,
     "scaleX": 0.8,
     "scaleY": 1.0,
     "scaleZ": 0.8
    },
-   "Nickname": "raeume_20_korrigiert_09",
-   "Description": "",
-   "GMNotes": "unterkuenfte;NOSW",
+   "Nickname": "unterkuenfte_eigen_3",
+   "Description": "von Hand: eigene Unterkunft, Ausgänge N/O/S passend zu den Nachbargängen (Pascal 12.12.)",
+   "GMNotes": "unterkuenfte;NOS",
    "ColorDiffuse": {
     "r": 1,
     "g": 1,
@@ -3404,7 +3404,7 @@
    "LuaScriptState": "",
    "XmlUI": "",
    "CustomImage": {
-    "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/raeume_20_korrigiert/raeume_20_korrigiert_09.jpg?v=9eef5052",
+    "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/unterkuenfte_eigen/unterkuenfte_eigen_3.jpg?v=8e1655ef",
     "ImageSecondaryURL": "",
     "ImageScalar": 1.0,
     "WidthScale": 0.0,
@@ -3427,15 +3427,15 @@
       "posY": 1.05,
       "posZ": 2.4,
       "rotX": 0.0,
-      "rotY": 270,
+      "rotY": 180,
       "rotZ": 0.0,
       "scaleX": 0.8,
       "scaleY": 1.0,
       "scaleZ": 0.8
      },
-     "Nickname": "raeume_20_korrigiert_09 (verseucht)",
-     "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber",
-     "GMNotes": "unterkuenfte;NOSW",
+     "Nickname": "unterkuenfte_eigen_3 (verseucht)",
+     "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nvon Hand: eigene Unterkunft, Ausgänge N/O/S passend zu den Nachbargängen (Pascal 12.12.)",
+     "GMNotes": "unterkuenfte;NOS",
      "ColorDiffuse": {
       "r": 1,
       "g": 1,
@@ -3457,7 +3457,7 @@
      "LuaScriptState": "",
      "XmlUI": "",
      "CustomImage": {
-      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/raeume_20_korrigiert/raeume_20_korrigiert_09.jpg?v=4f972a76",
+      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/unterkuenfte_eigen/unterkuenfte_eigen_3.jpg?v=25798194",
       "ImageSecondaryURL": "",
       "ImageScalar": 1.0,
       "WidthScale": 0.0,
@@ -6535,15 +6535,15 @@
     "posY": 1.05,
     "posZ": -2.4,
     "rotX": 0.0,
-    "rotY": 270,
+    "rotY": 180,
     "rotZ": 0.0,
     "scaleX": 0.8,
     "scaleY": 1.0,
     "scaleZ": 0.8
    },
-   "Nickname": "raeume_20_korrigiert_10",
-   "Description": "",
-   "GMNotes": "unterkuenfte;NOSW",
+   "Nickname": "unterkuenfte_eigen_2_eck",
+   "Description": "von Hand: eigene Unterkunft, Ausgänge N/O passend zu den Nachbargängen (Pascal 12.12.)",
+   "GMNotes": "unterkuenfte;NO",
    "ColorDiffuse": {
     "r": 1,
     "g": 1,
@@ -6565,7 +6565,7 @@
    "LuaScriptState": "",
    "XmlUI": "",
    "CustomImage": {
-    "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/raeume_20_korrigiert/raeume_20_korrigiert_10.jpg?v=a110811c",
+    "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/unterkuenfte_eigen/unterkuenfte_eigen_2_eck.jpg?v=db416a3d",
     "ImageSecondaryURL": "",
     "ImageScalar": 1.0,
     "WidthScale": 0.0,
@@ -6588,15 +6588,15 @@
       "posY": 1.05,
       "posZ": -2.4,
       "rotX": 0.0,
-      "rotY": 270,
+      "rotY": 180,
       "rotZ": 0.0,
       "scaleX": 0.8,
       "scaleY": 1.0,
       "scaleZ": 0.8
      },
-     "Nickname": "raeume_20_korrigiert_10 (verseucht)",
-     "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber",
-     "GMNotes": "unterkuenfte;NOSW",
+     "Nickname": "unterkuenfte_eigen_2_eck (verseucht)",
+     "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nvon Hand: eigene Unterkunft, Ausgänge N/O passend zu den Nachbargängen (Pascal 12.12.)",
+     "GMNotes": "unterkuenfte;NO",
      "ColorDiffuse": {
       "r": 1,
       "g": 1,
@@ -6618,7 +6618,7 @@
      "LuaScriptState": "",
      "XmlUI": "",
      "CustomImage": {
-      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/raeume_20_korrigiert/raeume_20_korrigiert_10.jpg?v=69694ec7",
+      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/unterkuenfte_eigen/unterkuenfte_eigen_2_eck.jpg?v=8c715638",
       "ImageSecondaryURL": "",
       "ImageScalar": 1.0,
       "WidthScale": 0.0,
@@ -57620,7 +57620,7 @@
    ]
   },
   {
-   "GUID": "27b4c0",
+   "GUID": "3f9c57",
    "Name": "Bag",
    "Transform": {
     "posX": -20.0,
@@ -57633,7 +57633,7 @@
     "scaleY": 1,
     "scaleZ": 1
    },
-   "Nickname": "Unterkünfte (4)",
+   "Nickname": "Unterkünfte (10)",
    "Description": "",
    "GMNotes": "",
    "ColorDiffuse": {
@@ -57674,8 +57674,8 @@
       "scaleZ": 0.8
      },
      "Nickname": "Unterkünfte",
-     "Description": "raeume_20_korrigiert_09",
-     "GMNotes": "unterkuenfte;NOSW",
+     "Description": "unterkuenfte_eigen_1",
+     "GMNotes": "unterkuenfte;N",
      "ColorDiffuse": {
       "r": 1,
       "g": 1,
@@ -57697,7 +57697,7 @@
      "LuaScriptState": "",
      "XmlUI": "",
      "CustomImage": {
-      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/raeume_20_korrigiert/raeume_20_korrigiert_09.jpg?v=9eef5052",
+      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/unterkuenfte_eigen/unterkuenfte_eigen_1.jpg?v=4d5132ad",
       "ImageSecondaryURL": "",
       "ImageScalar": 1.0,
       "WidthScale": 0.0,
@@ -57727,8 +57727,8 @@
         "scaleZ": 0.8
        },
        "Nickname": "Unterkünfte (verseucht)",
-       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nraeume_20_korrigiert_09",
-       "GMNotes": "unterkuenfte;NOSW",
+       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nunterkuenfte_eigen_1",
+       "GMNotes": "unterkuenfte;N",
        "ColorDiffuse": {
         "r": 1,
         "g": 1,
@@ -57750,7 +57750,7 @@
        "LuaScriptState": "",
        "XmlUI": "",
        "CustomImage": {
-        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/raeume_20_korrigiert/raeume_20_korrigiert_09.jpg?v=4f972a76",
+        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/unterkuenfte_eigen/unterkuenfte_eigen_1.jpg?v=fc50a53b",
         "ImageSecondaryURL": "",
         "ImageScalar": 1.0,
         "WidthScale": 0.0,
@@ -57783,8 +57783,8 @@
       "scaleZ": 0.8
      },
      "Nickname": "Unterkünfte",
-     "Description": "raeume_20_korrigiert_10",
-     "GMNotes": "unterkuenfte;NOSW",
+     "Description": "unterkuenfte_eigen_2_gerade",
+     "GMNotes": "unterkuenfte;NS",
      "ColorDiffuse": {
       "r": 1,
       "g": 1,
@@ -57806,7 +57806,7 @@
      "LuaScriptState": "",
      "XmlUI": "",
      "CustomImage": {
-      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/raeume_20_korrigiert/raeume_20_korrigiert_10.jpg?v=a110811c",
+      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/unterkuenfte_eigen/unterkuenfte_eigen_2_gerade.jpg?v=9c93f96a",
       "ImageSecondaryURL": "",
       "ImageScalar": 1.0,
       "WidthScale": 0.0,
@@ -57836,8 +57836,8 @@
         "scaleZ": 0.8
        },
        "Nickname": "Unterkünfte (verseucht)",
-       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nraeume_20_korrigiert_10",
-       "GMNotes": "unterkuenfte;NOSW",
+       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nunterkuenfte_eigen_2_gerade",
+       "GMNotes": "unterkuenfte;NS",
        "ColorDiffuse": {
         "r": 1,
         "g": 1,
@@ -57859,7 +57859,7 @@
        "LuaScriptState": "",
        "XmlUI": "",
        "CustomImage": {
-        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/raeume_20_korrigiert/raeume_20_korrigiert_10.jpg?v=69694ec7",
+        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/unterkuenfte_eigen/unterkuenfte_eigen_2_gerade.jpg?v=bdff3d11",
         "ImageSecondaryURL": "",
         "ImageScalar": 1.0,
         "WidthScale": 0.0,
@@ -57892,8 +57892,8 @@
       "scaleZ": 0.8
      },
      "Nickname": "Unterkünfte",
-     "Description": "raeume_20_korrigiert_11",
-     "GMNotes": "unterkuenfte;NOSW",
+     "Description": "unterkuenfte_eigen_2_eck",
+     "GMNotes": "unterkuenfte;NO",
      "ColorDiffuse": {
       "r": 1,
       "g": 1,
@@ -57915,7 +57915,7 @@
      "LuaScriptState": "",
      "XmlUI": "",
      "CustomImage": {
-      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/raeume_20_korrigiert/raeume_20_korrigiert_11.jpg?v=f7f123ed",
+      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/unterkuenfte_eigen/unterkuenfte_eigen_2_eck.jpg?v=db416a3d",
       "ImageSecondaryURL": "",
       "ImageScalar": 1.0,
       "WidthScale": 0.0,
@@ -57945,8 +57945,8 @@
         "scaleZ": 0.8
        },
        "Nickname": "Unterkünfte (verseucht)",
-       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nraeume_20_korrigiert_11",
-       "GMNotes": "unterkuenfte;NOSW",
+       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nunterkuenfte_eigen_2_eck",
+       "GMNotes": "unterkuenfte;NO",
        "ColorDiffuse": {
         "r": 1,
         "g": 1,
@@ -57968,7 +57968,7 @@
        "LuaScriptState": "",
        "XmlUI": "",
        "CustomImage": {
-        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/raeume_20_korrigiert/raeume_20_korrigiert_11.jpg?v=1120e5ea",
+        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/unterkuenfte_eigen/unterkuenfte_eigen_2_eck.jpg?v=8c715638",
         "ImageSecondaryURL": "",
         "ImageScalar": 1.0,
         "WidthScale": 0.0,
@@ -58001,8 +58001,8 @@
       "scaleZ": 0.8
      },
      "Nickname": "Unterkünfte",
-     "Description": "raeume_20_korrigiert_12",
-     "GMNotes": "unterkuenfte;NOSW",
+     "Description": "unterkuenfte_eigen_3",
+     "GMNotes": "unterkuenfte;NOS",
      "ColorDiffuse": {
       "r": 1,
       "g": 1,
@@ -58024,7 +58024,7 @@
      "LuaScriptState": "",
      "XmlUI": "",
      "CustomImage": {
-      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/raeume_20_korrigiert/raeume_20_korrigiert_12.jpg?v=80fb6508",
+      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/unterkuenfte_eigen/unterkuenfte_eigen_3.jpg?v=8e1655ef",
       "ImageSecondaryURL": "",
       "ImageScalar": 1.0,
       "WidthScale": 0.0,
@@ -58054,7 +58054,116 @@
         "scaleZ": 0.8
        },
        "Nickname": "Unterkünfte (verseucht)",
-       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nraeume_20_korrigiert_12",
+       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nunterkuenfte_eigen_3",
+       "GMNotes": "unterkuenfte;NOS",
+       "ColorDiffuse": {
+        "r": 1,
+        "g": 1,
+        "b": 1
+       },
+       "Locked": false,
+       "Grid": true,
+       "Snap": true,
+       "IgnoreFoW": false,
+       "MeasureMovement": false,
+       "DragSelectable": true,
+       "Autoraise": true,
+       "Sticky": true,
+       "Tooltip": true,
+       "GridProjection": false,
+       "HideWhenFaceDown": false,
+       "Hands": false,
+       "LuaScript": "",
+       "LuaScriptState": "",
+       "XmlUI": "",
+       "CustomImage": {
+        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/unterkuenfte_eigen/unterkuenfte_eigen_3.jpg?v=25798194",
+        "ImageSecondaryURL": "",
+        "ImageScalar": 1.0,
+        "WidthScale": 0.0,
+        "CustomTile": {
+         "Type": 0,
+         "Thickness": 0.1,
+         "Stackable": false,
+         "Stretch": true
+        }
+       },
+       "Tags": [
+        "Kachel",
+        "Verseucht"
+       ]
+      }
+     }
+    },
+    {
+     "GUID": "27b4c0",
+     "Name": "Custom_Tile",
+     "Transform": {
+      "posX": 0.0,
+      "posY": 1.0,
+      "posZ": 0.0,
+      "rotX": 0.0,
+      "rotY": 180,
+      "rotZ": 0.0,
+      "scaleX": 0.8,
+      "scaleY": 1.0,
+      "scaleZ": 0.8
+     },
+     "Nickname": "Unterkünfte",
+     "Description": "unterkuenfte_eigen_4",
+     "GMNotes": "unterkuenfte;NOSW",
+     "ColorDiffuse": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "Locked": false,
+     "Grid": true,
+     "Snap": true,
+     "IgnoreFoW": false,
+     "MeasureMovement": false,
+     "DragSelectable": true,
+     "Autoraise": true,
+     "Sticky": true,
+     "Tooltip": true,
+     "GridProjection": false,
+     "HideWhenFaceDown": false,
+     "Hands": false,
+     "LuaScript": "",
+     "LuaScriptState": "",
+     "XmlUI": "",
+     "CustomImage": {
+      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/unterkuenfte_eigen/unterkuenfte_eigen_4.jpg?v=62f749e9",
+      "ImageSecondaryURL": "",
+      "ImageScalar": 1.0,
+      "WidthScale": 0.0,
+      "CustomTile": {
+       "Type": 0,
+       "Thickness": 0.1,
+       "Stackable": false,
+       "Stretch": true
+      }
+     },
+     "Tags": [
+      "Kachel"
+     ],
+     "States": {
+      "2": {
+       "GUID": "85d31b",
+       "Name": "Custom_Tile",
+       "Transform": {
+        "posX": 0.0,
+        "posY": 1.0,
+        "posZ": 0.0,
+        "rotX": 0.0,
+        "rotY": 180,
+        "rotZ": 0.0,
+        "scaleX": 0.8,
+        "scaleY": 1.0,
+        "scaleZ": 0.8
+       },
+       "Nickname": "Unterkünfte (verseucht)",
+       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nunterkuenfte_eigen_4",
        "GMNotes": "unterkuenfte;NOSW",
        "ColorDiffuse": {
         "r": 1,
@@ -58077,7 +58186,552 @@
        "LuaScriptState": "",
        "XmlUI": "",
        "CustomImage": {
-        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/raeume_20_korrigiert/raeume_20_korrigiert_12.jpg?v=36baa87b",
+        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/unterkuenfte_eigen/unterkuenfte_eigen_4.jpg?v=fd2b3fed",
+        "ImageSecondaryURL": "",
+        "ImageScalar": 1.0,
+        "WidthScale": 0.0,
+        "CustomTile": {
+         "Type": 0,
+         "Thickness": 0.1,
+         "Stackable": false,
+         "Stretch": true
+        }
+       },
+       "Tags": [
+        "Kachel",
+        "Verseucht"
+       ]
+      }
+     }
+    },
+    {
+     "GUID": "a8f312",
+     "Name": "Custom_Tile",
+     "Transform": {
+      "posX": 0.0,
+      "posY": 1.0,
+      "posZ": 0.0,
+      "rotX": 0.0,
+      "rotY": 180,
+      "rotZ": 0.0,
+      "scaleX": 0.8,
+      "scaleY": 1.0,
+      "scaleZ": 0.8
+     },
+     "Nickname": "Unterkünfte",
+     "Description": "unterkuenfte_eigen_1",
+     "GMNotes": "unterkuenfte;N",
+     "ColorDiffuse": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "Locked": false,
+     "Grid": true,
+     "Snap": true,
+     "IgnoreFoW": false,
+     "MeasureMovement": false,
+     "DragSelectable": true,
+     "Autoraise": true,
+     "Sticky": true,
+     "Tooltip": true,
+     "GridProjection": false,
+     "HideWhenFaceDown": false,
+     "Hands": false,
+     "LuaScript": "",
+     "LuaScriptState": "",
+     "XmlUI": "",
+     "CustomImage": {
+      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/unterkuenfte_eigen/unterkuenfte_eigen_1.jpg?v=4d5132ad",
+      "ImageSecondaryURL": "",
+      "ImageScalar": 1.0,
+      "WidthScale": 0.0,
+      "CustomTile": {
+       "Type": 0,
+       "Thickness": 0.1,
+       "Stackable": false,
+       "Stretch": true
+      }
+     },
+     "Tags": [
+      "Kachel"
+     ],
+     "States": {
+      "2": {
+       "GUID": "920ea3",
+       "Name": "Custom_Tile",
+       "Transform": {
+        "posX": 0.0,
+        "posY": 1.0,
+        "posZ": 0.0,
+        "rotX": 0.0,
+        "rotY": 180,
+        "rotZ": 0.0,
+        "scaleX": 0.8,
+        "scaleY": 1.0,
+        "scaleZ": 0.8
+       },
+       "Nickname": "Unterkünfte (verseucht)",
+       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nunterkuenfte_eigen_1",
+       "GMNotes": "unterkuenfte;N",
+       "ColorDiffuse": {
+        "r": 1,
+        "g": 1,
+        "b": 1
+       },
+       "Locked": false,
+       "Grid": true,
+       "Snap": true,
+       "IgnoreFoW": false,
+       "MeasureMovement": false,
+       "DragSelectable": true,
+       "Autoraise": true,
+       "Sticky": true,
+       "Tooltip": true,
+       "GridProjection": false,
+       "HideWhenFaceDown": false,
+       "Hands": false,
+       "LuaScript": "",
+       "LuaScriptState": "",
+       "XmlUI": "",
+       "CustomImage": {
+        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/unterkuenfte_eigen/unterkuenfte_eigen_1.jpg?v=fc50a53b",
+        "ImageSecondaryURL": "",
+        "ImageScalar": 1.0,
+        "WidthScale": 0.0,
+        "CustomTile": {
+         "Type": 0,
+         "Thickness": 0.1,
+         "Stackable": false,
+         "Stretch": true
+        }
+       },
+       "Tags": [
+        "Kachel",
+        "Verseucht"
+       ]
+      }
+     }
+    },
+    {
+     "GUID": "668618",
+     "Name": "Custom_Tile",
+     "Transform": {
+      "posX": 0.0,
+      "posY": 1.0,
+      "posZ": 0.0,
+      "rotX": 0.0,
+      "rotY": 180,
+      "rotZ": 0.0,
+      "scaleX": 0.8,
+      "scaleY": 1.0,
+      "scaleZ": 0.8
+     },
+     "Nickname": "Unterkünfte",
+     "Description": "unterkuenfte_eigen_2_gerade",
+     "GMNotes": "unterkuenfte;NS",
+     "ColorDiffuse": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "Locked": false,
+     "Grid": true,
+     "Snap": true,
+     "IgnoreFoW": false,
+     "MeasureMovement": false,
+     "DragSelectable": true,
+     "Autoraise": true,
+     "Sticky": true,
+     "Tooltip": true,
+     "GridProjection": false,
+     "HideWhenFaceDown": false,
+     "Hands": false,
+     "LuaScript": "",
+     "LuaScriptState": "",
+     "XmlUI": "",
+     "CustomImage": {
+      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/unterkuenfte_eigen/unterkuenfte_eigen_2_gerade.jpg?v=9c93f96a",
+      "ImageSecondaryURL": "",
+      "ImageScalar": 1.0,
+      "WidthScale": 0.0,
+      "CustomTile": {
+       "Type": 0,
+       "Thickness": 0.1,
+       "Stackable": false,
+       "Stretch": true
+      }
+     },
+     "Tags": [
+      "Kachel"
+     ],
+     "States": {
+      "2": {
+       "GUID": "50d6e9",
+       "Name": "Custom_Tile",
+       "Transform": {
+        "posX": 0.0,
+        "posY": 1.0,
+        "posZ": 0.0,
+        "rotX": 0.0,
+        "rotY": 180,
+        "rotZ": 0.0,
+        "scaleX": 0.8,
+        "scaleY": 1.0,
+        "scaleZ": 0.8
+       },
+       "Nickname": "Unterkünfte (verseucht)",
+       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nunterkuenfte_eigen_2_gerade",
+       "GMNotes": "unterkuenfte;NS",
+       "ColorDiffuse": {
+        "r": 1,
+        "g": 1,
+        "b": 1
+       },
+       "Locked": false,
+       "Grid": true,
+       "Snap": true,
+       "IgnoreFoW": false,
+       "MeasureMovement": false,
+       "DragSelectable": true,
+       "Autoraise": true,
+       "Sticky": true,
+       "Tooltip": true,
+       "GridProjection": false,
+       "HideWhenFaceDown": false,
+       "Hands": false,
+       "LuaScript": "",
+       "LuaScriptState": "",
+       "XmlUI": "",
+       "CustomImage": {
+        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/unterkuenfte_eigen/unterkuenfte_eigen_2_gerade.jpg?v=bdff3d11",
+        "ImageSecondaryURL": "",
+        "ImageScalar": 1.0,
+        "WidthScale": 0.0,
+        "CustomTile": {
+         "Type": 0,
+         "Thickness": 0.1,
+         "Stackable": false,
+         "Stretch": true
+        }
+       },
+       "Tags": [
+        "Kachel",
+        "Verseucht"
+       ]
+      }
+     }
+    },
+    {
+     "GUID": "6181db",
+     "Name": "Custom_Tile",
+     "Transform": {
+      "posX": 0.0,
+      "posY": 1.0,
+      "posZ": 0.0,
+      "rotX": 0.0,
+      "rotY": 180,
+      "rotZ": 0.0,
+      "scaleX": 0.8,
+      "scaleY": 1.0,
+      "scaleZ": 0.8
+     },
+     "Nickname": "Unterkünfte",
+     "Description": "unterkuenfte_eigen_2_eck",
+     "GMNotes": "unterkuenfte;NO",
+     "ColorDiffuse": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "Locked": false,
+     "Grid": true,
+     "Snap": true,
+     "IgnoreFoW": false,
+     "MeasureMovement": false,
+     "DragSelectable": true,
+     "Autoraise": true,
+     "Sticky": true,
+     "Tooltip": true,
+     "GridProjection": false,
+     "HideWhenFaceDown": false,
+     "Hands": false,
+     "LuaScript": "",
+     "LuaScriptState": "",
+     "XmlUI": "",
+     "CustomImage": {
+      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/unterkuenfte_eigen/unterkuenfte_eigen_2_eck.jpg?v=db416a3d",
+      "ImageSecondaryURL": "",
+      "ImageScalar": 1.0,
+      "WidthScale": 0.0,
+      "CustomTile": {
+       "Type": 0,
+       "Thickness": 0.1,
+       "Stackable": false,
+       "Stretch": true
+      }
+     },
+     "Tags": [
+      "Kachel"
+     ],
+     "States": {
+      "2": {
+       "GUID": "8dfca6",
+       "Name": "Custom_Tile",
+       "Transform": {
+        "posX": 0.0,
+        "posY": 1.0,
+        "posZ": 0.0,
+        "rotX": 0.0,
+        "rotY": 180,
+        "rotZ": 0.0,
+        "scaleX": 0.8,
+        "scaleY": 1.0,
+        "scaleZ": 0.8
+       },
+       "Nickname": "Unterkünfte (verseucht)",
+       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nunterkuenfte_eigen_2_eck",
+       "GMNotes": "unterkuenfte;NO",
+       "ColorDiffuse": {
+        "r": 1,
+        "g": 1,
+        "b": 1
+       },
+       "Locked": false,
+       "Grid": true,
+       "Snap": true,
+       "IgnoreFoW": false,
+       "MeasureMovement": false,
+       "DragSelectable": true,
+       "Autoraise": true,
+       "Sticky": true,
+       "Tooltip": true,
+       "GridProjection": false,
+       "HideWhenFaceDown": false,
+       "Hands": false,
+       "LuaScript": "",
+       "LuaScriptState": "",
+       "XmlUI": "",
+       "CustomImage": {
+        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/unterkuenfte_eigen/unterkuenfte_eigen_2_eck.jpg?v=8c715638",
+        "ImageSecondaryURL": "",
+        "ImageScalar": 1.0,
+        "WidthScale": 0.0,
+        "CustomTile": {
+         "Type": 0,
+         "Thickness": 0.1,
+         "Stackable": false,
+         "Stretch": true
+        }
+       },
+       "Tags": [
+        "Kachel",
+        "Verseucht"
+       ]
+      }
+     }
+    },
+    {
+     "GUID": "8e092d",
+     "Name": "Custom_Tile",
+     "Transform": {
+      "posX": 0.0,
+      "posY": 1.0,
+      "posZ": 0.0,
+      "rotX": 0.0,
+      "rotY": 180,
+      "rotZ": 0.0,
+      "scaleX": 0.8,
+      "scaleY": 1.0,
+      "scaleZ": 0.8
+     },
+     "Nickname": "Unterkünfte",
+     "Description": "unterkuenfte_eigen_3",
+     "GMNotes": "unterkuenfte;NOS",
+     "ColorDiffuse": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "Locked": false,
+     "Grid": true,
+     "Snap": true,
+     "IgnoreFoW": false,
+     "MeasureMovement": false,
+     "DragSelectable": true,
+     "Autoraise": true,
+     "Sticky": true,
+     "Tooltip": true,
+     "GridProjection": false,
+     "HideWhenFaceDown": false,
+     "Hands": false,
+     "LuaScript": "",
+     "LuaScriptState": "",
+     "XmlUI": "",
+     "CustomImage": {
+      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/unterkuenfte_eigen/unterkuenfte_eigen_3.jpg?v=8e1655ef",
+      "ImageSecondaryURL": "",
+      "ImageScalar": 1.0,
+      "WidthScale": 0.0,
+      "CustomTile": {
+       "Type": 0,
+       "Thickness": 0.1,
+       "Stackable": false,
+       "Stretch": true
+      }
+     },
+     "Tags": [
+      "Kachel"
+     ],
+     "States": {
+      "2": {
+       "GUID": "384183",
+       "Name": "Custom_Tile",
+       "Transform": {
+        "posX": 0.0,
+        "posY": 1.0,
+        "posZ": 0.0,
+        "rotX": 0.0,
+        "rotY": 180,
+        "rotZ": 0.0,
+        "scaleX": 0.8,
+        "scaleY": 1.0,
+        "scaleZ": 0.8
+       },
+       "Nickname": "Unterkünfte (verseucht)",
+       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nunterkuenfte_eigen_3",
+       "GMNotes": "unterkuenfte;NOS",
+       "ColorDiffuse": {
+        "r": 1,
+        "g": 1,
+        "b": 1
+       },
+       "Locked": false,
+       "Grid": true,
+       "Snap": true,
+       "IgnoreFoW": false,
+       "MeasureMovement": false,
+       "DragSelectable": true,
+       "Autoraise": true,
+       "Sticky": true,
+       "Tooltip": true,
+       "GridProjection": false,
+       "HideWhenFaceDown": false,
+       "Hands": false,
+       "LuaScript": "",
+       "LuaScriptState": "",
+       "XmlUI": "",
+       "CustomImage": {
+        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/unterkuenfte_eigen/unterkuenfte_eigen_3.jpg?v=25798194",
+        "ImageSecondaryURL": "",
+        "ImageScalar": 1.0,
+        "WidthScale": 0.0,
+        "CustomTile": {
+         "Type": 0,
+         "Thickness": 0.1,
+         "Stackable": false,
+         "Stretch": true
+        }
+       },
+       "Tags": [
+        "Kachel",
+        "Verseucht"
+       ]
+      }
+     }
+    },
+    {
+     "GUID": "43de4b",
+     "Name": "Custom_Tile",
+     "Transform": {
+      "posX": 0.0,
+      "posY": 1.0,
+      "posZ": 0.0,
+      "rotX": 0.0,
+      "rotY": 180,
+      "rotZ": 0.0,
+      "scaleX": 0.8,
+      "scaleY": 1.0,
+      "scaleZ": 0.8
+     },
+     "Nickname": "Unterkünfte",
+     "Description": "unterkuenfte_eigen_4",
+     "GMNotes": "unterkuenfte;NOSW",
+     "ColorDiffuse": {
+      "r": 1,
+      "g": 1,
+      "b": 1
+     },
+     "Locked": false,
+     "Grid": true,
+     "Snap": true,
+     "IgnoreFoW": false,
+     "MeasureMovement": false,
+     "DragSelectable": true,
+     "Autoraise": true,
+     "Sticky": true,
+     "Tooltip": true,
+     "GridProjection": false,
+     "HideWhenFaceDown": false,
+     "Hands": false,
+     "LuaScript": "",
+     "LuaScriptState": "",
+     "XmlUI": "",
+     "CustomImage": {
+      "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln/unterkuenfte_eigen/unterkuenfte_eigen_4.jpg?v=62f749e9",
+      "ImageSecondaryURL": "",
+      "ImageScalar": 1.0,
+      "WidthScale": 0.0,
+      "CustomTile": {
+       "Type": 0,
+       "Thickness": 0.1,
+       "Stackable": false,
+       "Stretch": true
+      }
+     },
+     "Tags": [
+      "Kachel"
+     ],
+     "States": {
+      "2": {
+       "GUID": "620af8",
+       "Name": "Custom_Tile",
+       "Transform": {
+        "posX": 0.0,
+        "posY": 1.0,
+        "posZ": 0.0,
+        "rotX": 0.0,
+        "rotY": 180,
+        "rotZ": 0.0,
+        "scaleX": 0.8,
+        "scaleY": 1.0,
+        "scaleZ": 0.8
+       },
+       "Nickname": "Unterkünfte (verseucht)",
+       "Description": "Bio-verseucht: grüne Aliens +1 Widerstand (außer Broodmother). Taste 1 = sauber\nunterkuenfte_eigen_4",
+       "GMNotes": "unterkuenfte;NOSW",
+       "ColorDiffuse": {
+        "r": 1,
+        "g": 1,
+        "b": 1
+       },
+       "Locked": false,
+       "Grid": true,
+       "Snap": true,
+       "IgnoreFoW": false,
+       "MeasureMovement": false,
+       "DragSelectable": true,
+       "Autoraise": true,
+       "Sticky": true,
+       "Tooltip": true,
+       "GridProjection": false,
+       "HideWhenFaceDown": false,
+       "Hands": false,
+       "LuaScript": "",
+       "LuaScriptState": "",
+       "XmlUI": "",
+       "CustomImage": {
+        "ImageURL": "https://raw.githubusercontent.com/pk-dot/Sector-El-Diablo-TTS/main/kacheln_verseucht/unterkuenfte_eigen/unterkuenfte_eigen_4.jpg?v=fd2b3fed",
         "ImageSecondaryURL": "",
         "ImageScalar": 1.0,
         "WidthScale": 0.0,
@@ -58098,7 +58752,7 @@
    ]
   },
   {
-   "GUID": "384183",
+   "GUID": "753bca",
    "Name": "Bag",
    "Transform": {
     "posX": -22.4,
@@ -58138,7 +58792,7 @@
    "MeshIndex": -1,
    "ContainedObjects": [
     {
-     "GUID": "85d31b",
+     "GUID": "b894d8",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -58191,7 +58845,7 @@
      ],
      "States": {
       "2": {
-       "GUID": "a8f312",
+       "GUID": "4344e8",
        "Name": "Custom_Tile",
        "Transform": {
         "posX": 0.0,
@@ -58247,7 +58901,7 @@
      }
     },
     {
-     "GUID": "920ea3",
+     "GUID": "b56f31",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -58300,7 +58954,7 @@
      ],
      "States": {
       "2": {
-       "GUID": "668618",
+       "GUID": "f90192",
        "Name": "Custom_Tile",
        "Transform": {
         "posX": 0.0,
@@ -58356,7 +59010,7 @@
      }
     },
     {
-     "GUID": "50d6e9",
+     "GUID": "183224",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -58409,7 +59063,7 @@
      ],
      "States": {
       "2": {
-       "GUID": "6181db",
+       "GUID": "da0c21",
        "Name": "Custom_Tile",
        "Transform": {
         "posX": 0.0,
@@ -58465,7 +59119,7 @@
      }
     },
     {
-     "GUID": "8dfca6",
+     "GUID": "4f90c5",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -58518,7 +59172,7 @@
      ],
      "States": {
       "2": {
-       "GUID": "8e092d",
+       "GUID": "7dab86",
        "Name": "Custom_Tile",
        "Transform": {
         "posX": 0.0,
@@ -58576,7 +59230,7 @@
    ]
   },
   {
-   "GUID": "4344e8",
+   "GUID": "ab562d",
    "Name": "Bag",
    "Transform": {
     "posX": -24.8,
@@ -58616,7 +59270,7 @@
    "MeshIndex": -1,
    "ContainedObjects": [
     {
-     "GUID": "43de4b",
+     "GUID": "c9c0ee",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -58669,7 +59323,7 @@
      ],
      "States": {
       "2": {
-       "GUID": "620af8",
+       "GUID": "25fed5",
        "Name": "Custom_Tile",
        "Transform": {
         "posX": 0.0,
@@ -58725,7 +59379,7 @@
      }
     },
     {
-     "GUID": "3f9c57",
+     "GUID": "719867",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -58778,7 +59432,7 @@
      ],
      "States": {
       "2": {
-       "GUID": "b894d8",
+       "GUID": "302671",
        "Name": "Custom_Tile",
        "Transform": {
         "posX": 0.0,
@@ -58836,7 +59490,7 @@
    ]
   },
   {
-   "GUID": "4f90c5",
+   "GUID": "f5e73a",
    "Name": "Bag",
    "Transform": {
     "posX": -27.2,
@@ -58876,7 +59530,7 @@
    "MeshIndex": -1,
    "ContainedObjects": [
     {
-     "GUID": "b56f31",
+     "GUID": "fdf4c2",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -58929,7 +59583,7 @@
      ],
      "States": {
       "2": {
-       "GUID": "f90192",
+       "GUID": "3625cb",
        "Name": "Custom_Tile",
        "Transform": {
         "posX": 0.0,
@@ -58985,7 +59639,7 @@
      }
     },
     {
-     "GUID": "183224",
+     "GUID": "3aa14e",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -59038,7 +59692,7 @@
      ],
      "States": {
       "2": {
-       "GUID": "da0c21",
+       "GUID": "08989a",
        "Name": "Custom_Tile",
        "Transform": {
         "posX": 0.0,
@@ -59096,7 +59750,7 @@
    ]
   },
   {
-   "GUID": "719867",
+   "GUID": "ae4a00",
    "Name": "Bag",
    "Transform": {
     "posX": -29.6,
@@ -59136,7 +59790,7 @@
    "MeshIndex": -1,
    "ContainedObjects": [
     {
-     "GUID": "7dab86",
+     "GUID": "51503c",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -59189,7 +59843,7 @@
      ],
      "States": {
       "2": {
-       "GUID": "753bca",
+       "GUID": "9d5ebe",
        "Name": "Custom_Tile",
        "Transform": {
         "posX": 0.0,
@@ -59245,7 +59899,7 @@
      }
     },
     {
-     "GUID": "c9c0ee",
+     "GUID": "042014",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -59298,7 +59952,7 @@
      ],
      "States": {
       "2": {
-       "GUID": "25fed5",
+       "GUID": "98a375",
        "Name": "Custom_Tile",
        "Transform": {
         "posX": 0.0,
@@ -59356,7 +60010,7 @@
    ]
   },
   {
-   "GUID": "3aa14e",
+   "GUID": "92c4af",
    "Name": "Bag",
    "Transform": {
     "posX": -17.6,
@@ -59396,7 +60050,7 @@
    "MeshIndex": -1,
    "ContainedObjects": [
     {
-     "GUID": "302671",
+     "GUID": "8a9d7a",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -59449,7 +60103,7 @@
      ],
      "States": {
       "2": {
-       "GUID": "ab562d",
+       "GUID": "7d3484",
        "Name": "Custom_Tile",
        "Transform": {
         "posX": 0.0,
@@ -59505,7 +60159,7 @@
      }
     },
     {
-     "GUID": "fdf4c2",
+     "GUID": "b2507f",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -59558,7 +60212,7 @@
      ],
      "States": {
       "2": {
-       "GUID": "3625cb",
+       "GUID": "62dfd0",
        "Name": "Custom_Tile",
        "Transform": {
         "posX": 0.0,
@@ -59616,7 +60270,7 @@
    ]
   },
   {
-   "GUID": "042014",
+   "GUID": "cf78e1",
    "Name": "Bag",
    "Transform": {
     "posX": -20.0,
@@ -59656,7 +60310,7 @@
    "MeshIndex": -1,
    "ContainedObjects": [
     {
-     "GUID": "08989a",
+     "GUID": "3d806c",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -59709,7 +60363,7 @@
      ]
     },
     {
-     "GUID": "f5e73a",
+     "GUID": "19973b",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -59762,7 +60416,7 @@
      ]
     },
     {
-     "GUID": "51503c",
+     "GUID": "34a733",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -59815,7 +60469,7 @@
      ]
     },
     {
-     "GUID": "9d5ebe",
+     "GUID": "6994ff",
      "Name": "Custom_Tile",
      "Transform": {
       "posX": 0.0,
@@ -59870,7 +60524,7 @@
    ]
   },
   {
-   "GUID": "ae4a00",
+   "GUID": "6c8321",
    "Name": "Infinite_Bag",
    "Transform": {
     "posX": -17.6,
@@ -59910,7 +60564,7 @@
    "MeshIndex": -1,
    "ContainedObjects": [
     {
-     "GUID": "98a375",
+     "GUID": "1d5f57",
      "Name": "Custom_Model",
      "Transform": {
       "posX": 0.0,
