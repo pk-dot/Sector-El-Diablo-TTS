@@ -31,6 +31,7 @@ Wer einem Spiel beitritt, lädt die Bilder automatisch. Nur der Gastgeber brauch
 | `boards/` | Spieler-Boards: Android, Etherpriest, Gunslinger, Mad Boy, Mechanic, Scientist | JPG, 3000 px |
 | `regeln/` | Regelblätter: Gegner-Übersicht, Räume-Übersicht | JPG, 3000 px |
 | `tisch/` | Spielstand `sector_el_diablo.json`, Weltraum-Plan (16 × 10 Felder), Zähler, Tischplatte | JSON, JPG, PNG |
+| `release/` | Feste Fassungen für den Steam Workshop; ihre Adressen zeigen auf den git-Tag (`v1` …). Tags nie verschieben oder löschen | JSON |
 
 ## Kartenbögen
 
