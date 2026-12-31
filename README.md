@@ -26,6 +26,7 @@ Wer einem Spiel beitritt, lädt die Bilder automatisch. Nur der Gastgeber brauch
 |---|---|---|
 | `kacheln/<fassung>/` | Spielfeld-Kacheln 5 × 5 cm: Gänge (4 Fassungen), Räume (3 Fassungen), Weltraum (8 Blätter à 4 × 5), bio-verseuchte Gänge | JPG, max. 1024 px |
 | `kacheln_verseucht/<fassung>/` | Bio-verseuchte Variante jeder Schiffskachel (zweiter Zustand in TTS) | JPG wie die Kacheln |
+| `filme/` | Animierte Kacheln (Triebwerk, Fusionskern, Brücke; normal und verseucht), Prüfwert im Dateinamen | MP4 (H.264), 600 px, Schleife |
 | `karten/<stapel>/` | Kartenbögen `*_bogen_N.jpg` und Rückseite `*_rueckseite.jpg` je Stapel | JPG, max. 10 × 7 Karten, ≤ 4096 px |
 | `marker/` | Runde Marker (Rassen, Portal, Mine, Nanobot, Hülle, Biomorph (= Virus/Bio-Hazard), Energie (= EMP/Blitz), Batterie (= Kanalisierungsblocker), +WS, +FNP, 2 Stiefel, X-Marker, Maschinenraum), dazu `symbole/` | PNG mit Transparenz, 256 px |
 | `boards/` | Spieler-Boards: Android, Etherpriest, Gunslinger, Mad Boy, Mechanic, Scientist | JPG, 3000 px |
