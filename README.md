@@ -36,15 +36,14 @@ Wer einem Spiel beitritt, lädt die Bilder automatisch. Nur der Gastgeber brauch
 
 ## Kartenbögen
 
-In TTS: *Objects → Components → Custom → Deck*, Bogen als *Face*, Rückseite als *Back*, dazu Spalten (*Width*) und Zeilen (*Height*) wie unten. Die letzte Zelle eines Bogens bleibt frei. Die Rückseiten sind vorerst Platzhalter.
+In TTS: *Objects → Components → Custom → Deck*, Bogen als *Face*, Rückseite als *Back*, dazu Spalten (*Width*) und Zeilen (*Height*) wie unten. Die letzte Zelle eines Bogens bleibt frei. Mehrfach vorhandene Karten liegen nur einmal auf dem Bogen. Die Rückseiten sind vorerst Platzhalter.
 
-| Bogen | Spalten | Zeilen | Karten |
+| Bogen | Spalten | Zeilen | Motive |
 |---|---|---|---|
-| `karten/waffen/waffen_bogen_1.jpg` | 10 | 7 | 68 |
-| `karten/ausruestung/ausruestung_bogen_1.jpg` | 10 | 5 | 40 |
-| `karten/ausruestung/ausruestung_bogen_2.jpg` | 10 | 5 | 40 |
-| `karten/aktionen/aktionen_bogen_1.jpg` | 10 | 4 | 30 |
-| `karten/gegner/gegner_bogen_1.jpg` | 10 | 5 | 40 |
-| `karten/gegner/gegner_bogen_2.jpg` | 10 | 5 | 40 |
+| `karten/waffen/waffen_bogen_1.jpg` | 9 | 5 | 37 |
+| `karten/ausruestung/ausruestung_bogen_1.jpg` | 9 | 4 | 28 |
+| `karten/ausruestung/ausruestung_bogen_2.jpg` | 9 | 4 | 27 |
+| `karten/aktionen/aktionen_bogen_1.jpg` | 9 | 4 | 30 |
+| `karten/gegner/gegner_bogen_1.jpg` | 6 | 4 | 18 |
 | `karten/patrouille/patrouille_bogen_1.jpg` | 1 | 1 | 1 |
 | `karten/alien_schiffe/alien_schiffe_bogen_1.jpg` | 10 | 3 | 20 |
